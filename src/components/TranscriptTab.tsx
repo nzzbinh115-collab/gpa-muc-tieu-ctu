@@ -15,6 +15,7 @@ import {
   score10ToCtuGrade,
   type CourseRecord,
   type SemesterRecord,
+  type SpecialGrade,
 } from '../lib/ctuGpa';
 import {
   searchCurriculum,
@@ -40,11 +41,37 @@ const ACADEMIC_YEARS = [
   '2029-2030',
 ];
 
+type GradeInputType = 'score' | SpecialGrade;
+
+const GRADE_TYPE_OPTIONS: {
+  id: GradeInputType;
+  label: string;
+  hint: string;
+}[] = [
+  { id: 'score', label: 'Điểm số', hint: '' },
+  {
+    id: 'M',
+    label: 'M',
+    hint: 'Miễn học phần — cộng tín chỉ vào tổng tích lũy, không tính GPA.',
+  },
+  {
+    id: 'I',
+    label: 'I',
+    hint: 'Chưa hoàn thành (hoãn thi) — tạm không tính tín chỉ và GPA.',
+  },
+  {
+    id: 'W',
+    label: 'W',
+    hint: 'Rút học phần đúng quy định — không tính tín chỉ và GPA.',
+  },
+];
+
 interface CourseDraft {
   editingId: string | null;
   code: string;
   name: string;
   creditsStr: string;
+  gradeType: GradeInputType;
   score10Str: string;
   isConditional: boolean;
 }
@@ -54,6 +81,7 @@ const EMPTY_DRAFT: CourseDraft = {
   code: '',
   name: '',
   creditsStr: '3',
+  gradeType: 'score',
   score10Str: '',
   isConditional: false,
 };
@@ -141,7 +169,8 @@ export function TranscriptTab({
       code: course.code,
       name: course.name,
       creditsStr: String(course.credits),
-      score10Str: String(course.score10),
+      gradeType: course.specialGrade ?? 'score',
+      score10Str: course.specialGrade ? '' : String(course.score10),
       isConditional: course.isConditional,
     });
     setDraftError('');
@@ -163,7 +192,8 @@ export function TranscriptTab({
     const name = draft.name.trim();
     const code = draft.code.trim().toUpperCase();
     const credits = parseInt(draft.creditsStr, 10);
-    const score10 = parseDecimal(draft.score10Str);
+    const isSpecial = draft.gradeType !== 'score';
+    const score10 = isSpecial ? 0 : parseDecimal(draft.score10Str);
 
     if (!name) {
       setDraftError('Vui lòng nhập tên học phần.');
@@ -173,7 +203,7 @@ export function TranscriptTab({
       setDraftError('Số tín chỉ phải từ 1 đến 15.');
       return;
     }
-    if (score10 === null || score10 < 0 || score10 > 10) {
+    if (!isSpecial && (score10 === null || score10 < 0 || score10 > 10)) {
       setDraftError('Điểm thang 10 phải từ 0 đến 10.');
       return;
     }
@@ -183,8 +213,9 @@ export function TranscriptTab({
       code,
       name,
       credits,
-      score10,
+      score10: score10 ?? 0,
       isConditional: draft.isConditional,
+      ...(isSpecial ? { specialGrade: draft.gradeType as SpecialGrade } : {}),
     };
 
     setSemesters(
@@ -456,7 +487,8 @@ export function TranscriptTab({
                   {sem.courses.length > 0 && (
                     <div className="divide-y divide-[#F3F4F6] overflow-hidden rounded-xl bg-white">
                       {sem.courses.map((course) => {
-                        const grade = score10ToCtuGrade(course.score10);
+                        const special = course.specialGrade;
+                        const grade = special ? null : score10ToCtuGrade(course.score10);
                         return (
                           <div
                             key={course.id}
@@ -479,29 +511,67 @@ export function TranscriptTab({
                                 {course.name}
                               </div>
                               <div className="mt-0.5 text-[12px] text-[#6B7280] tabular-nums">
-                                {course.credits} TC · Thang 10:{' '}
-                                <strong className="font-semibold text-[#374151]">
-                                  {course.score10.toFixed(1)}
-                                </strong>
+                                {course.credits} TC ·{' '}
+                                {special === 'M' ? (
+                                  <span>Miễn học phần</span>
+                                ) : special === 'I' ? (
+                                  <span>Chưa hoàn thành</span>
+                                ) : special === 'W' ? (
+                                  <span>Rút học phần</span>
+                                ) : (
+                                  <>
+                                    Thang 10:{' '}
+                                    <strong className="font-semibold text-[#374151]">
+                                      {course.score10.toFixed(1)}
+                                    </strong>
+                                  </>
+                                )}
                               </div>
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <div className="text-right tabular-nums mr-1">
-                                <div
-                                  className={`text-[14px] font-bold ${
-                                    grade.letter === 'F'
-                                      ? 'text-[#DC2626]'
-                                      : grade.gpa4 >= 3.5
-                                        ? 'text-[#15803D]'
-                                        : 'text-[#111315]'
-                                  }`}
-                                >
-                                  {grade.letter}
-                                </div>
-                                <div className="text-[11.5px] text-[#6B7280]">
-                                  {grade.gpa4.toFixed(1)}
-                                </div>
+                              <div className="text-right tabular-nums mr-1 min-w-[34px]">
+                                {special ? (
+                                  <>
+                                    <div
+                                      className={`text-[14px] font-bold ${
+                                        special === 'M'
+                                          ? 'text-[#0F766E]'
+                                          : special === 'I'
+                                            ? 'text-[#B45309]'
+                                            : 'text-[#6B7280]'
+                                      }`}
+                                    >
+                                      {special}
+                                    </div>
+                                    <div className="text-[10.5px] text-[#9CA3AF]">
+                                      {special === 'M'
+                                        ? 'Miễn'
+                                        : special === 'I'
+                                          ? 'Hoãn'
+                                          : 'Rút'}
+                                    </div>
+                                  </>
+                                ) : (
+                                  grade && (
+                                    <>
+                                      <div
+                                        className={`text-[14px] font-bold ${
+                                          grade.letter === 'F'
+                                            ? 'text-[#DC2626]'
+                                            : grade.gpa4 >= 3.5
+                                              ? 'text-[#15803D]'
+                                              : 'text-[#111315]'
+                                        }`}
+                                      >
+                                        {grade.letter}
+                                      </div>
+                                      <div className="text-[11.5px] text-[#6B7280]">
+                                        {grade.gpa4.toFixed(1)}
+                                      </div>
+                                    </>
+                                  )
+                                )}
                               </div>
 
                               <button
@@ -605,8 +675,54 @@ export function TranscriptTab({
                         )}
                       </div>
 
-                      {/* Code, Credits, Score 10 */}
-                      <div className="grid grid-cols-[1fr_72px_88px] gap-2">
+                      {/* Grade Type Selector: Điểm số / M / I / W */}
+                      <div>
+                        <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                          Loại điểm
+                        </label>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {GRADE_TYPE_OPTIONS.map((opt) => {
+                            const active = draft.gradeType === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => {
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    gradeType: opt.id,
+                                  }));
+                                  setDraftError('');
+                                }}
+                                className={`rounded-xl py-1.5 text-[12.5px] font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-[#18181B] text-white'
+                                    : 'bg-[#F7F8FA] text-[#4B5563]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {draft.gradeType !== 'score' && (
+                          <p className="mt-1.5 text-[11.5px] text-[#6B7280]">
+                            {
+                              GRADE_TYPE_OPTIONS.find((o) => o.id === draft.gradeType)
+                                ?.hint
+                            }
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Code, Credits, and Score 10 (only when gradeType === 'score') */}
+                      <div
+                        className={`grid gap-2 ${
+                          draft.gradeType === 'score'
+                            ? 'grid-cols-[1fr_72px_88px]'
+                            : 'grid-cols-[1fr_88px]'
+                        }`}
+                      >
                         <div>
                           <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
                             Mã môn
@@ -646,25 +762,27 @@ export function TranscriptTab({
                           />
                         </div>
 
-                        <div>
-                          <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
-                            Điểm hệ 10
-                          </label>
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            value={draft.score10Str}
-                            onChange={(e) => {
-                              setDraft((prev) => ({
-                                ...prev,
-                                score10Str: e.target.value,
-                              }));
-                              setDraftError('');
-                            }}
-                            placeholder="8.5"
-                            className="w-full rounded-xl bg-[#F7F8FA] px-2 py-2 text-center text-[13.5px] font-bold text-[#111315] tabular-nums outline-none focus:ring-1 focus:ring-[#111315]"
-                          />
-                        </div>
+                        {draft.gradeType === 'score' && (
+                          <div>
+                            <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                              Điểm hệ 10
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={draft.score10Str}
+                              onChange={(e) => {
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  score10Str: e.target.value,
+                                }));
+                                setDraftError('');
+                              }}
+                              placeholder="8.5"
+                              className="w-full rounded-xl bg-[#F7F8FA] px-2 py-2 text-center text-[13.5px] font-bold text-[#111315] tabular-nums outline-none focus:ring-1 focus:ring-[#111315]"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       {/* Live conversion preview & conditional toggle */}
@@ -684,7 +802,7 @@ export function TranscriptTab({
                           <span>Môn điều kiện (*) không tính GPA</span>
                         </label>
 
-                        {previewGrade && (
+                        {draft.gradeType === 'score' && previewGrade && (
                           <span className="rounded-lg bg-[#F0FDF4] px-2 py-0.5 text-[12px] font-bold text-[#15803D] tabular-nums shrink-0">
                             {previewGrade.letter} · {previewGrade.gpa4.toFixed(1)}
                           </span>

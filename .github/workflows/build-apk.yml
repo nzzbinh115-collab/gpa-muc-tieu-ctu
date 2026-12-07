@@ -20,7 +20,7 @@ jobs:
           cache: 'npm'
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -47,13 +47,13 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug -PVERSION_CODE=${{ github.run_number }} -PVERSION_NAME=1.0.${{ github.run_number }}
 
-      - name: Rename APK for easy download
+      - name: Rename APK with version number
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk GPA-Muc-Tieu-CTU.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "GPA-Muc-Tieu-CTU-v1.0.${{ github.run_number }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GPA-Muc-Tieu-CTU-APK
-          path: GPA-Muc-Tieu-CTU.apk
+          name: GPA-Muc-Tieu-CTU-v1.0.${{ github.run_number }}-APK
+          path: GPA-Muc-Tieu-CTU-v1.0.${{ github.run_number }}.apk
           retention-days: 30

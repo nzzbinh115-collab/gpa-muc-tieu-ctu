@@ -167,6 +167,62 @@ describe('Semester Transcript & Cumulative GPA (CTU)', () => {
     expect(s3.cumulativeGpaCredits).toBe(5);
     expect(s3.cumulativeGpa).toBeCloseTo(4.0, 5);
   });
+
+  it('handles special grades M (exempt), I (incomplete), and W (withdrawn) per CTU rules', () => {
+    const summary = calculateTranscriptSummary([
+      {
+        id: 's1',
+        academicYear: '2025-2026',
+        term: 1,
+        courses: [
+          {
+            id: 'c1',
+            code: 'XH023',
+            name: 'Anh văn căn bản 1 (*)',
+            credits: 4,
+            score10: 0,
+            isConditional: true,
+            specialGrade: 'M',
+          },
+          {
+            id: 'c2',
+            code: 'TN261',
+            name: 'Điện từ học',
+            credits: 3,
+            score10: 8.5, // B+ = 3.5
+            isConditional: false,
+          },
+          {
+            id: 'c3',
+            code: 'TN263',
+            name: 'Quang học',
+            credits: 3,
+            score10: 0,
+            isConditional: false,
+            specialGrade: 'I',
+          },
+          {
+            id: 'c4',
+            code: 'ML014',
+            name: 'Triết học Mác - Lênin',
+            credits: 3,
+            score10: 0,
+            isConditional: false,
+            specialGrade: 'W',
+          },
+        ],
+      },
+    ]);
+
+    const s1 = summary.semesters[0];
+    // M (4 TC) + TN261 (3 TC) = 7 TC; I and W add 0 credits
+    expect(s1.totalCredits).toBe(7);
+    expect(s1.gpaCredits).toBe(3);
+    expect(s1.semesterGpa).toBeCloseTo(3.5, 5);
+    expect(summary.overallGpa).toBeCloseTo(3.5, 5);
+    expect(summary.overallGpaCredits).toBe(3);
+    expect(summary.overallTotalCredits).toBe(7); // includes 4 TC from M
+  });
 });
 
 describe('VLKT Curriculum Catalog & Search', () => {

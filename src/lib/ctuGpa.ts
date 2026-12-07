@@ -568,6 +568,8 @@ export function calculateComponentGrades(
  * TAB 3: BẢNG ĐIỂM THEO HỌC KỲ
  * =========================== */
 
+export type SpecialGrade = 'M' | 'I' | 'W';
+
 export interface CourseRecord {
   id: string;
   code: string;
@@ -575,6 +577,7 @@ export interface CourseRecord {
   credits: number;
   score10: number;
   isConditional: boolean; // Học phần điều kiện (*) - không tính GPA
+  specialGrade?: SpecialGrade; // M: Miễn, I: Chưa hoàn thành, W: Rút học phần
 }
 
 export interface SemesterRecord {
@@ -649,13 +652,28 @@ export function calculateTranscriptSummary(
 
     for (const course of sem.courses) {
       const credits = Math.max(0, course.credits);
-      const grade = score10ToCtuGrade(course.score10);
-      totalCredits += credits;
+      const special = course.specialGrade;
+
+      // Môn I (chưa hoàn thành) và W (rút học phần): không cộng tín chỉ nào, không tính GPA
+      if (special === 'I' || special === 'W') {
+        continue;
+      }
 
       const normalizedCode = course.code.trim().toUpperCase();
       const dedupKey = normalizedCode
-        ? `${normalizedCode}::${course.isConditional ? course.name.trim().toLowerCase() : ''}`
+        ? `${normalizedCode}::${course.isConditional || special === 'M' ? course.name.trim().toLowerCase() : ''}`
         : course.id;
+
+      // Môn M (miễn học phần): cộng tín chỉ vào tổng tích lũy, không tính GPA
+      if (special === 'M') {
+        totalCredits += credits;
+        conditionalCredits += credits;
+        passedConditionalCourses.set(dedupKey, credits);
+        continue;
+      }
+
+      const grade = score10ToCtuGrade(course.score10);
+      totalCredits += credits;
 
       if (course.isConditional) {
         conditionalCredits += credits;
