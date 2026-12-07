@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">GPA Mục Tiêu CTU</string>
+    <string name="title_activity_main">GPA Mục Tiêu CTU</string>
+    <string name="package_name">vn.ctu.gpaplanner</string>
+    <string name="custom_url_scheme">vn.ctu.gpaplanner</string>
+</resources>
