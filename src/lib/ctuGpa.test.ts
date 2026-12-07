@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateComponentGrades,
   calculateGpaPlan,
+  calculateTranscriptSummary,
   score10ToCtuGrade,
 } from './ctuGpa';
+import { searchCurriculum, VLKT_CURRICULUM } from '../data/vlktCurriculum';
 
 describe('CTU Grade Scale (Điều 22)', () => {
   it('converts 10-point scores accurately with 1-decimal rounding', () => {
@@ -49,7 +51,6 @@ describe('GPA Plan Calculator', () => {
     expect(res.dropBudget).toBe(2);
     expect(res.combinations.length).toBeGreaterThan(0);
 
-    // Every generated combination must meet or exceed targetGpa
     for (const combo of res.combinations) {
       const totalCourses = combo.A + combo['B+'] + combo.B + combo['C+'] + combo.C;
       expect(totalCourses).toBe(10);
@@ -67,17 +68,16 @@ describe('GPA Plan Calculator', () => {
       totalCredits: 130,
       targetGpa: 3.6,
       retakes: [
-        { id: '1', name: 'Môn 1', credits: 4, oldGrade: 'D', newGrade: 'A' }, // +12 pts
-        { id: '2', name: 'Môn 2', credits: 4, oldGrade: 'D+', newGrade: 'A' }, // +10 pts
+        { id: '1', name: 'Môn 1', credits: 4, oldGrade: 'D', newGrade: 'A' },
+        { id: '2', name: 'Môn 2', credits: 4, oldGrade: 'D+', newGrade: 'A' },
       ],
     });
-    // Base points 346.5 + 22 = 368.5; + 25*4 = 468.5; 468.5/130 = 3.6038 >= 3.60!
     expect(res.status).toBe('achievable');
     expect(res.retakeGpaDelta).toBeGreaterThan(0.2);
   });
 });
 
-describe('Component Grade Calculator', () => {
+describe('Component Grade Calculator (ceil to 0.1)', () => {
   it('computes final score and letter grade when all components filled', () => {
     const res = calculateComponentGrades([
       { id: '1', name: 'Chuyên cần', weight: 10, score: '9' },
@@ -89,7 +89,7 @@ describe('Component Grade Calculator', () => {
     expect(res.finalGrade?.letter).toBe('A');
   });
 
-  it('predicts minimum final exam score for each CTU grade', () => {
+  it('rounds UP to 0.1 for minimum required final score (7.833 -> 7.9)', () => {
     const res = calculateComponentGrades([
       { id: '1', name: 'Chuyên cần', weight: 10, score: '9' },
       { id: '2', name: 'Giữa kỳ', weight: 30, score: '8' },
@@ -98,9 +98,90 @@ describe('Component Grade Calculator', () => {
     expect(res.mode).toBe('predict');
     const forA = res.requirements.find((r) => r.grade.letter === 'A');
     const forBPlus = res.requirements.find((r) => r.grade.letter === 'B+');
-    // 0.9 + 2.4 = 3.3; 3.3 + 0.6 * 9.5 = 9.0 -> A (9.4 gives 8.94 -> 8.9 -> B+)
+    const forD = res.requirements.find((r) => r.grade.letter === 'D');
+    // 0.9 + 2.4 = 3.3; (9.0 - 3.3)/0.6 = 9.5 exactly
     expect(forA?.requiredScore).toBe(9.5);
-    // 3.3 + 0.6 * 7.8 = 7.98 -> rounds to 8.0 -> B+!
-    expect(forBPlus?.requiredScore).toBe(7.8);
+    // (8.0 - 3.3)/0.6 = 7.8333... -> MUST ceil to 7.9 (never 7.8!)
+    expect(forBPlus?.requiredScore).toBe(7.9);
+    // (4.0 - 3.3)/0.6 = 1.1666... -> MUST ceil to 1.2
+    expect(forD?.requiredScore).toBe(1.2);
+  });
+});
+
+describe('Semester Transcript & Cumulative GPA (CTU)', () => {
+  it('excludes conditional (*) courses from GPA while counting semester total credits', () => {
+    const summary = calculateTranscriptSummary([
+      {
+        id: 's1',
+        academicYear: '2025-2026',
+        term: 1,
+        courses: [
+          { id: 'c1', code: 'QP010E', name: 'GDQP 1 (*)', credits: 2, score10: 5.5, isConditional: true },
+          { id: 'c2', code: 'TN001', name: 'Vi - Tích phân A1', credits: 3, score10: 9.2, isConditional: false }, // A = 4.0
+          { id: 'c3', code: 'TN013', name: 'Đại số tuyến tính', credits: 2, score10: 7.5, isConditional: false }, // B = 3.0
+        ],
+      },
+    ]);
+
+    expect(summary.semesters).toHaveLength(1);
+    const s1 = summary.semesters[0];
+    expect(s1.totalCredits).toBe(7); // 2 + 3 + 2
+    expect(s1.gpaCredits).toBe(5); // 3 + 2 (excludes QP010E)
+    expect(s1.conditionalCredits).toBe(2);
+    // (3*4.0 + 2*3.0) / 5 = 18 / 5 = 3.6
+    expect(s1.semesterGpa).toBeCloseTo(3.6, 5);
+    expect(s1.cumulativeGpa).toBeCloseTo(3.6, 5);
+    expect(summary.overallGpaCredits).toBe(5);
+    expect(summary.overallTotalCredits).toBe(7);
+  });
+
+  it('takes highest grade for retakes in cumulative GPA without double-counting credits', () => {
+    const summary = calculateTranscriptSummary([
+      {
+        id: 's1',
+        academicYear: '2025-2026',
+        term: 1,
+        courses: [
+          { id: 'c1', code: 'TN463E', name: 'Cơ học', credits: 3, score10: 4.5, isConditional: false }, // D = 1.0
+          { id: 'c2', code: 'TN013', name: 'Đại số tuyến tính', credits: 2, score10: 9.0, isConditional: false }, // A = 4.0
+        ],
+      },
+      {
+        id: 's3',
+        academicYear: '2025-2026',
+        term: 3,
+        courses: [
+          { id: 'c3', code: 'TN463E', name: 'Cơ học', credits: 3, score10: 9.2, isConditional: false }, // Retake A = 4.0
+        ],
+      },
+    ]);
+
+    const [s1, s3] = summary.semesters;
+    // HK1 GPA: (3*1.0 + 2*4.0) / 5 = 11 / 5 = 2.2
+    expect(s1.semesterGpa).toBeCloseTo(2.2, 5);
+    expect(s1.cumulativeGpa).toBeCloseTo(2.2, 5);
+
+    // HK3 GPA: only TN463E = 4.0
+    expect(s3.semesterGpa).toBeCloseTo(4.0, 5);
+    // Cumulative GPA after HK3: TN463E (3*4.0) + TN013 (2*4.0) / 5 = 4.0 (NOT 8 credits!)
+    expect(s3.cumulativeGpaCredits).toBe(5);
+    expect(s3.cumulativeGpa).toBeCloseTo(4.0, 5);
+  });
+});
+
+describe('VLKT Curriculum Catalog & Search', () => {
+  it('loads all 100 entries (98 courses with TC100 split into 3)', () => {
+    expect(VLKT_CURRICULUM.length).toBe(100);
+    const conditionalCount = VLKT_CURRICULUM.filter((c) => c.isConditional).length;
+    expect(conditionalCount).toBe(21); // 4 QP + 3 TC100 + 6 AV + 6 PV + 2 CT
+  });
+
+  it('supports accent-insensitive name and code search', () => {
+    const byName = searchCurriculum('dien tu hoc');
+    expect(byName.some((c) => c.code === 'TN261')).toBe(true);
+
+    const byCode = searchCurriculum('qp010');
+    expect(byCode[0].code).toBe('QP010E');
+    expect(byCode[0].isConditional).toBe(true);
   });
 });

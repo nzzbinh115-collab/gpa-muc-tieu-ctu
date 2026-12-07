@@ -530,18 +530,16 @@ export function calculateComponentGrades(
     const targetGrades = CTU_GRADES.filter((g) => g.accumulated); // A down to D
 
     const requirements: TargetComponentRequirement[] = targetGrades.map((grade) => {
-      if (round1(knownWeighted) >= grade.min10) {
+      const rawRequired = (grade.min10 - knownWeighted) / targetWeight;
+      if (rawRequired <= 1e-9) {
         return { grade, requiredScore: 0, alreadySecured: true };
       }
-      // Search smallest score in 0.0 .. 10.0 (step 0.1) per CTU Điều 22.1
-      for (let step = 1; step <= 100; step++) {
-        const candidate = step / 10;
-        const total = round1(knownWeighted + candidate * targetWeight);
-        if (total >= grade.min10) {
-          return { grade, requiredScore: candidate, alreadySecured: false };
-        }
+      // Làm tròn LÊN tới 0.1 để điểm hiển thị luôn đủ đạt bậc tương ứng (vd: 7.83 -> 7.9)
+      const ceiled = Math.ceil((rawRequired - 1e-9) * 10) / 10;
+      if (ceiled > 10.0 + 1e-9) {
+        return { grade, requiredScore: null, alreadySecured: false };
       }
-      return { grade, requiredScore: null, alreadySecured: false };
+      return { grade, requiredScore: ceiled, alreadySecured: false };
     });
 
     return {
@@ -563,5 +561,155 @@ export function calculateComponentGrades(
     finalGrade: null,
     missingItem: null,
     requirements: [],
+  };
+}
+
+/* ===========================
+ * TAB 3: BẢNG ĐIỂM THEO HỌC KỲ
+ * =========================== */
+
+export interface CourseRecord {
+  id: string;
+  code: string;
+  name: string;
+  credits: number;
+  score10: number;
+  isConditional: boolean; // Học phần điều kiện (*) - không tính GPA
+}
+
+export interface SemesterRecord {
+  id: string;
+  academicYear: string; // vd: "2025-2026"
+  term: 1 | 2 | 3; // HK1, HK2, HK3
+  courses: CourseRecord[];
+}
+
+export interface SemesterSummary {
+  semester: SemesterRecord;
+  shortLabel: string; // vd: "HK1 25-26"
+  fullLabel: string; // vd: "HK1 · 2025–2026"
+  totalCredits: number;
+  gpaCredits: number;
+  conditionalCredits: number;
+  semesterGpa: number | null;
+  cumulativeGpa: number | null;
+  cumulativeGpaCredits: number;
+  cumulativeTotalCredits: number;
+}
+
+export interface TranscriptSummary {
+  semesters: SemesterSummary[];
+  overallGpa: number;
+  overallGpaCredits: number;
+  overallTotalCredits: number;
+}
+
+export function formatSemesterShortLabel(academicYear: string, term: 1 | 2 | 3): string {
+  const parts = academicYear.split('-').map((p) => p.trim());
+  if (parts.length === 2 && parts[0].length === 4 && parts[1].length === 4) {
+    return `HK${term} ${parts[0].slice(2)}-${parts[1].slice(2)}`;
+  }
+  return `HK${term} ${academicYear}`;
+}
+
+export function sortSemestersChronologically(
+  semesters: SemesterRecord[]
+): SemesterRecord[] {
+  return [...semesters].sort((a, b) => {
+    const yearCmp = a.academicYear.localeCompare(b.academicYear);
+    if (yearCmp !== 0) return yearCmp;
+    return a.term - b.term;
+  });
+}
+
+/**
+ * Tính GPA từng học kỳ & GPA tích lũy dồn qua các kỳ (chuẩn CTU):
+ * - Loại các học phần điều kiện (*) khỏi phép tính GPA
+ * - Nếu cùng mã môn học lại/cải thiện ở kỳ sau: GPA từng kỳ tính theo điểm kỳ đó;
+ *   GPA tích lũy lấy điểm cao nhất và không cộng trùng tín chỉ.
+ * - Tín chỉ tích lũy chỉ tính học phần đạt từ D trở lên (Điều 22.3 CTU).
+ */
+export function calculateTranscriptSummary(
+  semesters: SemesterRecord[]
+): TranscriptSummary {
+  const ordered = sortSemestersChronologically(semesters);
+
+  // Best attempt per course key for cumulative GPA (non-conditional)
+  const bestGpaCourses = new Map<string, { credits: number; gpa4: number }>();
+  // Track passed conditional courses so total accumulated credits are accurate
+  const passedConditionalCourses = new Map<string, number>();
+
+  const summaries: SemesterSummary[] = [];
+
+  for (const sem of ordered) {
+    let totalCredits = 0;
+    let gpaCredits = 0;
+    let conditionalCredits = 0;
+    let semQualityPoints = 0;
+
+    for (const course of sem.courses) {
+      const credits = Math.max(0, course.credits);
+      const grade = score10ToCtuGrade(course.score10);
+      totalCredits += credits;
+
+      const normalizedCode = course.code.trim().toUpperCase();
+      const dedupKey = normalizedCode
+        ? `${normalizedCode}::${course.isConditional ? course.name.trim().toLowerCase() : ''}`
+        : course.id;
+
+      if (course.isConditional) {
+        conditionalCredits += credits;
+        if (grade.accumulated) {
+          passedConditionalCourses.set(dedupKey, credits);
+        }
+      } else {
+        gpaCredits += credits;
+        semQualityPoints += credits * grade.gpa4;
+
+        if (grade.accumulated) {
+          const existing = bestGpaCourses.get(dedupKey);
+          if (!existing || grade.gpa4 > existing.gpa4) {
+            bestGpaCourses.set(dedupKey, { credits, gpa4: grade.gpa4 });
+          }
+        }
+      }
+    }
+
+    const semesterGpa = gpaCredits > 0 ? semQualityPoints / gpaCredits : null;
+
+    let cumGpaCredits = 0;
+    let cumQualityPoints = 0;
+    for (const entry of bestGpaCourses.values()) {
+      cumGpaCredits += entry.credits;
+      cumQualityPoints += entry.credits * entry.gpa4;
+    }
+
+    let cumCondCredits = 0;
+    for (const c of passedConditionalCourses.values()) {
+      cumCondCredits += c;
+    }
+
+    const cumulativeGpa = cumGpaCredits > 0 ? cumQualityPoints / cumGpaCredits : null;
+
+    summaries.push({
+      semester: sem,
+      shortLabel: formatSemesterShortLabel(sem.academicYear, sem.term),
+      fullLabel: `HK${sem.term} · ${sem.academicYear.replace('-', '–')}`,
+      totalCredits,
+      gpaCredits,
+      conditionalCredits,
+      semesterGpa,
+      cumulativeGpa,
+      cumulativeGpaCredits: cumGpaCredits,
+      cumulativeTotalCredits: cumGpaCredits + cumCondCredits,
+    });
+  }
+
+  const last = summaries[summaries.length - 1];
+  return {
+    semesters: summaries,
+    overallGpa: last?.cumulativeGpa ?? 0,
+    overallGpaCredits: last?.cumulativeGpaCredits ?? 0,
+    overallTotalCredits: last?.cumulativeTotalCredits ?? 0,
   };
 }

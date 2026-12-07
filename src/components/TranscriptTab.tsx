@@ -1,0 +1,745 @@
+import { useState, useMemo } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  calculateTranscriptSummary,
+  getCtuRank,
+  score10ToCtuGrade,
+  type CourseRecord,
+  type SemesterRecord,
+} from '../lib/ctuGpa';
+import {
+  searchCurriculum,
+  VLKT_PROGRAM_GPA_CREDITS,
+  VLKT_PROGRAM_TOTAL_CREDITS,
+  type CurriculumCourse,
+} from '../data/vlktCurriculum';
+import { GpaTrendChart } from './GpaTrendChart';
+
+interface TranscriptTabProps {
+  semesters: SemesterRecord[];
+  setSemesters: (v: SemesterRecord[]) => void;
+  onSyncToPlan: (gpa: number, gpaCredits: number) => void;
+}
+
+const ACADEMIC_YEARS = [
+  '2023-2024',
+  '2024-2025',
+  '2025-2026',
+  '2026-2027',
+  '2027-2028',
+  '2028-2029',
+  '2029-2030',
+];
+
+interface CourseDraft {
+  editingId: string | null;
+  code: string;
+  name: string;
+  creditsStr: string;
+  score10Str: string;
+  isConditional: boolean;
+}
+
+const EMPTY_DRAFT: CourseDraft = {
+  editingId: null,
+  code: '',
+  name: '',
+  creditsStr: '3',
+  score10Str: '',
+  isConditional: false,
+};
+
+function parseDecimal(raw: string): number | null {
+  const cleaned = raw.trim().replace(',', '.');
+  if (!cleaned) return null;
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function TranscriptTab({
+  semesters,
+  setSemesters,
+  onSyncToPlan,
+}: TranscriptTabProps) {
+  const [addingSemester, setAddingSemester] = useState(false);
+  const [newYear, setNewYear] = useState('2025-2026');
+  const [newTerm, setNewTerm] = useState<1 | 2 | 3>(1);
+  const [semesterError, setSemesterError] = useState('');
+
+  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [activeFormSemId, setActiveFormSemId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<CourseDraft>(EMPTY_DRAFT);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [draftError, setDraftError] = useState('');
+
+  const summary = useMemo(() => calculateTranscriptSummary(semesters), [semesters]);
+
+  const suggestions = useMemo(() => {
+    const query = draft.name.trim() || draft.code.trim();
+    return searchCurriculum(query, 7);
+  }, [draft.name, draft.code]);
+
+  const previewScore = parseDecimal(draft.score10Str);
+  const previewGrade =
+    previewScore !== null && previewScore >= 0 && previewScore <= 10
+      ? score10ToCtuGrade(previewScore)
+      : null;
+
+  const handleCreateSemester = () => {
+    const exists = semesters.some(
+      (s) => s.academicYear === newYear && s.term === newTerm
+    );
+    if (exists) {
+      setSemesterError(`HK${newTerm} · ${newYear.replace('-', '–')} đã tồn tại.`);
+      return;
+    }
+    const newSem: SemesterRecord = {
+      id: `sem-${Date.now()}`,
+      academicYear: newYear,
+      term: newTerm,
+      courses: [],
+    };
+    setSemesters([...semesters, newSem]);
+    setAddingSemester(false);
+    setSemesterError('');
+    setActiveFormSemId(newSem.id);
+    setDraft(EMPTY_DRAFT);
+  };
+
+  const handleDeleteSemester = (semId: string) => {
+    setSemesters(semesters.filter((s) => s.id !== semId));
+    if (activeFormSemId === semId) {
+      setActiveFormSemId(null);
+    }
+  };
+
+  const toggleCollapse = (semId: string) => {
+    setCollapsedIds((prev) => ({ ...prev, [semId]: !prev[semId] }));
+  };
+
+  const openAddCourse = (semId: string) => {
+    setCollapsedIds((prev) => ({ ...prev, [semId]: false }));
+    setActiveFormSemId(semId);
+    setDraft(EMPTY_DRAFT);
+    setDraftError('');
+  };
+
+  const openEditCourse = (semId: string, course: CourseRecord) => {
+    setCollapsedIds((prev) => ({ ...prev, [semId]: false }));
+    setActiveFormSemId(semId);
+    setDraft({
+      editingId: course.id,
+      code: course.code,
+      name: course.name,
+      creditsStr: String(course.credits),
+      score10Str: String(course.score10),
+      isConditional: course.isConditional,
+    });
+    setDraftError('');
+  };
+
+  const handlePickSuggestion = (course: CurriculumCourse) => {
+    setDraft((prev) => ({
+      ...prev,
+      code: course.code,
+      name: course.name,
+      creditsStr: String(course.credits),
+      isConditional: course.isConditional,
+    }));
+    setSearchFocused(false);
+    setDraftError('');
+  };
+
+  const handleSaveCourse = (semId: string) => {
+    const name = draft.name.trim();
+    const code = draft.code.trim().toUpperCase();
+    const credits = parseInt(draft.creditsStr, 10);
+    const score10 = parseDecimal(draft.score10Str);
+
+    if (!name) {
+      setDraftError('Vui lòng nhập tên học phần.');
+      return;
+    }
+    if (!Number.isFinite(credits) || credits < 1 || credits > 15) {
+      setDraftError('Số tín chỉ phải từ 1 đến 15.');
+      return;
+    }
+    if (score10 === null || score10 < 0 || score10 > 10) {
+      setDraftError('Điểm thang 10 phải từ 0 đến 10.');
+      return;
+    }
+
+    const record: CourseRecord = {
+      id: draft.editingId ?? `course-${Date.now()}`,
+      code,
+      name,
+      credits,
+      score10,
+      isConditional: draft.isConditional,
+    };
+
+    setSemesters(
+      semesters.map((s) => {
+        if (s.id !== semId) return s;
+        if (draft.editingId) {
+          return {
+            ...s,
+            courses: s.courses.map((c) => (c.id === draft.editingId ? record : c)),
+          };
+        }
+        return { ...s, courses: [...s.courses, record] };
+      })
+    );
+
+    setDraft(EMPTY_DRAFT);
+    setDraftError('');
+    if (draft.editingId) {
+      setActiveFormSemId(null);
+    }
+  };
+
+  const handleDeleteCourse = (semId: string, courseId: string) => {
+    setSemesters(
+      semesters.map((s) =>
+        s.id === semId
+          ? { ...s, courses: s.courses.filter((c) => c.id !== courseId) }
+          : s
+      )
+    );
+  };
+
+  return (
+    <div className="px-5 pt-5 pb-8 space-y-5">
+      {/* OVERALL SUMMARY */}
+      <section className="rounded-2xl bg-[#F7F8FA] p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="text-[12.5px] font-medium text-[#6B7280]">
+              GPA tích lũy (loại học phần *)
+            </span>
+            <div className="mt-1 flex items-baseline gap-2 tabular-nums">
+              <span className="text-[30px] font-bold tracking-[-0.025em] text-[#111315] leading-none">
+                {summary.overallGpa.toFixed(2)}
+              </span>
+              <span className="text-[13.5px] font-semibold text-[#4B5563]">
+                {summary.overallGpaCredits > 0 ? getCtuRank(summary.overallGpa) : '—'}
+              </span>
+            </div>
+          </div>
+
+          {summary.overallGpaCredits > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onSyncToPlan(summary.overallGpa, summary.overallGpaCredits)
+              }
+              className="inline-flex items-center gap-1 rounded-full bg-[#18181B] px-3 py-1.5 text-[12px] font-semibold text-white active:scale-[0.97] transition-transform shrink-0"
+            >
+              <span>Đưa sang Kế hoạch</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2.5 tabular-nums">
+          <div className="rounded-xl bg-white px-3 py-2.5">
+            <div className="text-[11.5px] text-[#6B7280]">Tín chỉ tính GPA</div>
+            <div className="mt-0.5 text-[15px] font-bold text-[#111315]">
+              {summary.overallGpaCredits}
+              <span className="text-[12px] font-normal text-[#9CA3AF]">
+                {' '}
+                / {VLKT_PROGRAM_GPA_CREDITS} TC
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white px-3 py-2.5">
+            <div className="text-[11.5px] text-[#6B7280]">Tổng tích lũy (gồm *)</div>
+            <div className="mt-0.5 text-[15px] font-bold text-[#111315]">
+              {summary.overallTotalCredits}
+              <span className="text-[12px] font-normal text-[#9CA3AF]">
+                {' '}
+                / {VLKT_PROGRAM_TOTAL_CREDITS} TC
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* TREND CHART */}
+      <GpaTrendChart semesters={summary.semesters} />
+
+      {/* ADD SEMESTER BAR */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[15px] font-bold text-[#111315]">
+            Danh sách học kỳ ({summary.semesters.length})
+          </h2>
+          <button
+            type="button"
+            onClick={() => {
+              setAddingSemester((prev) => !prev);
+              setSemesterError('');
+            }}
+            className="inline-flex items-center gap-1 rounded-full bg-[#F5F6F8] px-3 py-1.5 text-[12.5px] font-semibold text-[#111315] hover:bg-[#ECEEF2] active:scale-[0.97] transition-all"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Thêm học kỳ</span>
+          </button>
+        </div>
+
+        {addingSemester && (
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                  Năm học
+                </label>
+                <select
+                  value={newYear}
+                  onChange={(e) => {
+                    setNewYear(e.target.value);
+                    setSemesterError('');
+                  }}
+                  className="w-full rounded-xl bg-[#F7F8FA] px-3 py-2 text-[13.5px] font-semibold text-[#111315] tabular-nums outline-none"
+                >
+                  {ACADEMIC_YEARS.map((y) => (
+                    <option key={y} value={y}>
+                      {y.replace('-', '–')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                  Học kỳ
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {([1, 2, 3] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setNewTerm(t);
+                        setSemesterError('');
+                      }}
+                      className={`rounded-xl py-2 text-[13px] font-semibold transition-colors ${
+                        newTerm === t
+                          ? 'bg-[#18181B] text-white'
+                          : 'bg-[#F7F8FA] text-[#4B5563]'
+                      }`}
+                    >
+                      HK{t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {semesterError && (
+              <p className="text-[12px] font-medium text-[#DC2626]">{semesterError}</p>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAddingSemester(false)}
+                className="rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#6B7280]"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateSemester}
+                className="rounded-xl bg-[#18181B] px-4 py-2 text-[13px] font-semibold text-white active:scale-[0.98]"
+              >
+                Tạo học kỳ
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* EMPTY STATE */}
+        {summary.semesters.length === 0 && !addingSemester && (
+          <div className="rounded-2xl border border-dashed border-[#D8DCE3] px-5 py-8 text-center">
+            <BookOpen className="mx-auto h-7 w-7 text-[#9CA3AF]" />
+            <p className="mt-2.5 text-[14px] font-semibold text-[#111315]">
+              Chưa có học kỳ nào
+            </p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B7280]">
+              Thêm HK1 – HK3 để lưu điểm các môn đã học. App đã nạp sẵn 98 học phần
+              ngành Vật lý kỹ thuật CTU và tự loại môn điều kiện (*).
+            </p>
+            <button
+              type="button"
+              onClick={() => setAddingSemester(true)}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-2 text-[13px] font-semibold text-white active:scale-[0.97]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Thêm học kỳ đầu tiên</span>
+            </button>
+          </div>
+        )}
+
+        {/* SEMESTER CARDS */}
+        {summary.semesters.map((item) => {
+          const sem = item.semester;
+          const isCollapsed = !!collapsedIds[sem.id];
+          const isFormOpen = activeFormSemId === sem.id;
+
+          return (
+            <div
+              key={sem.id}
+              className="rounded-2xl bg-[#F7F8FA] p-4 space-y-3"
+            >
+              {/* Semester Header */}
+              <div className="flex items-start justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleCollapse(sem.id)}
+                  className="flex-1 text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[15px] font-bold text-[#111315] tabular-nums">
+                      {item.fullLabel}
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 text-[#6B7280] transition-transform duration-150 ${
+                        isCollapsed ? '-rotate-90' : ''
+                      }`}
+                    />
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[#6B7280] tabular-nums">
+                    <span>
+                      Tổng:{' '}
+                      <strong className="font-semibold text-[#374151]">
+                        {item.totalCredits} TC
+                      </strong>
+                      {item.conditionalCredits > 0 && (
+                        <span> ({item.gpaCredits} TC tính GPA)</span>
+                      )}
+                    </span>
+                  </div>
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
+                  <div className="rounded-xl bg-white px-2.5 py-1.5 text-right">
+                    <div className="text-[10.5px] text-[#6B7280]">GPA kỳ</div>
+                    <div className="text-[14px] font-bold text-[#15803D]">
+                      {item.semesterGpa !== null ? item.semesterGpa.toFixed(2) : '—'}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white px-2.5 py-1.5 text-right">
+                    <div className="text-[10.5px] text-[#6B7280]">Tích lũy</div>
+                    <div className="text-[14px] font-bold text-[#111315]">
+                      {item.cumulativeGpa !== null
+                        ? item.cumulativeGpa.toFixed(2)
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Semester Body */}
+              {!isCollapsed && (
+                <div className="space-y-2.5">
+                  {sem.courses.length > 0 && (
+                    <div className="divide-y divide-[#F3F4F6] overflow-hidden rounded-xl bg-white">
+                      {sem.courses.map((course) => {
+                        const grade = score10ToCtuGrade(course.score10);
+                        return (
+                          <div
+                            key={course.id}
+                            className="flex items-center justify-between gap-2 px-3 py-2.5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {course.code && (
+                                  <span className="rounded bg-[#F3F4F6] px-1.5 py-0.5 text-[10.5px] font-bold text-[#4B5563] tabular-nums">
+                                    {course.code}
+                                  </span>
+                                )}
+                                {course.isConditional && (
+                                  <span className="rounded bg-[#FFFBEB] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
+                                    * Không tính GPA
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-0.5 truncate text-[13.5px] font-semibold text-[#111315]">
+                                {course.name}
+                              </div>
+                              <div className="mt-0.5 text-[12px] text-[#6B7280] tabular-nums">
+                                {course.credits} TC · Thang 10:{' '}
+                                <strong className="font-semibold text-[#374151]">
+                                  {course.score10.toFixed(1)}
+                                </strong>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="text-right tabular-nums mr-1">
+                                <div
+                                  className={`text-[14px] font-bold ${
+                                    grade.letter === 'F'
+                                      ? 'text-[#DC2626]'
+                                      : grade.gpa4 >= 3.5
+                                        ? 'text-[#15803D]'
+                                        : 'text-[#111315]'
+                                  }`}
+                                >
+                                  {grade.letter}
+                                </div>
+                                <div className="text-[11.5px] text-[#6B7280]">
+                                  {grade.gpa4.toFixed(1)}
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => openEditCourse(sem.id, course)}
+                                aria-label="Sửa môn học"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-[#F7F8FA] hover:text-[#111315]"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCourse(sem.id, course.id)}
+                                aria-label="Xóa môn học"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* INLINE ADD / EDIT COURSE FORM */}
+                  {isFormOpen ? (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-white p-3.5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[13px] font-bold text-[#111315]">
+                          {draft.editingId ? 'Sửa môn học' : 'Thêm môn vào kỳ'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveFormSemId(null);
+                            setDraftError('');
+                          }}
+                          aria-label="Đóng form"
+                          className="text-[#9CA3AF] hover:text-[#111315]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {/* Searchable Course Name + Autocomplete */}
+                      <div className="relative">
+                        <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                          Tên môn học (gõ để tìm trong CTĐT hoặc nhập tự do)
+                        </label>
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9CA3AF]" />
+                          <input
+                            type="text"
+                            value={draft.name}
+                            onFocus={() => setSearchFocused(true)}
+                            onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
+                            onChange={(e) => {
+                              setDraft((prev) => ({ ...prev, name: e.target.value }));
+                              setSearchFocused(true);
+                              setDraftError('');
+                            }}
+                            placeholder="Vd: Điện từ học, TN261, Anh văn..."
+                            className="w-full rounded-xl bg-[#F7F8FA] py-2.5 pl-8 pr-3 text-[13.5px] font-medium text-[#111315] outline-none focus:ring-1 focus:ring-[#111315]"
+                          />
+                        </div>
+
+                        {searchFocused && suggestions.length > 0 && (
+                          <div className="mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white shadow-lg divide-y divide-[#F3F4F6]">
+                            {suggestions.map((c, idx) => (
+                              <button
+                                key={`${c.code}-${idx}`}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  handlePickSuggestion(c);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[#F7F8FA] active:bg-[#ECEEF2]"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[11px] font-bold text-[#4B5563] tabular-nums">
+                                      {c.code}
+                                    </span>
+                                    {c.isConditional && (
+                                      <span className="rounded bg-[#FFFBEB] px-1 py-0.2 text-[10px] font-semibold text-[#B45309]">
+                                        * ĐK
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="truncate text-[13px] font-medium text-[#111315]">
+                                    {c.name}
+                                  </div>
+                                </div>
+                                <span className="shrink-0 text-[12px] font-semibold text-[#6B7280] tabular-nums">
+                                  {c.credits} TC
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Code, Credits, Score 10 */}
+                      <div className="grid grid-cols-[1fr_72px_88px] gap-2">
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                            Mã môn
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.code}
+                            onFocus={() => setSearchFocused(true)}
+                            onBlur={() => setTimeout(() => setSearchFocused(false), 160)}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                code: e.target.value.toUpperCase(),
+                              }))
+                            }
+                            placeholder="TN261"
+                            className="w-full rounded-xl bg-[#F7F8FA] px-2.5 py-2 text-[13.5px] font-medium text-[#111315] uppercase outline-none focus:ring-1 focus:ring-[#111315]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                            Tín chỉ
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={draft.creditsStr}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                creditsStr: e.target.value.replace(/[^\d]/g, ''),
+                              }))
+                            }
+                            placeholder="3"
+                            className="w-full rounded-xl bg-[#F7F8FA] px-2 py-2 text-center text-[13.5px] font-semibold text-[#111315] tabular-nums outline-none focus:ring-1 focus:ring-[#111315]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                            Điểm hệ 10
+                          </label>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={draft.score10Str}
+                            onChange={(e) => {
+                              setDraft((prev) => ({
+                                ...prev,
+                                score10Str: e.target.value,
+                              }));
+                              setDraftError('');
+                            }}
+                            placeholder="8.5"
+                            className="w-full rounded-xl bg-[#F7F8FA] px-2 py-2 text-center text-[13.5px] font-bold text-[#111315] tabular-nums outline-none focus:ring-1 focus:ring-[#111315]"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Live conversion preview & conditional toggle */}
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 text-[12px] text-[#4B5563] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={draft.isConditional}
+                            onChange={(e) =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                isConditional: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 rounded accent-[#111315]"
+                          />
+                          <span>Môn điều kiện (*) không tính GPA</span>
+                        </label>
+
+                        {previewGrade && (
+                          <span className="rounded-lg bg-[#F0FDF4] px-2 py-0.5 text-[12px] font-bold text-[#15803D] tabular-nums shrink-0">
+                            {previewGrade.letter} · {previewGrade.gpa4.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+
+                      {draftError && (
+                        <p className="text-[12px] font-medium text-[#DC2626]">
+                          {draftError}
+                        </p>
+                      )}
+
+                      <div className="flex justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setActiveFormSemId(null)}
+                          className="rounded-xl px-3 py-2 text-[12.5px] font-medium text-[#6B7280]"
+                        >
+                          Đóng
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveCourse(sem.id)}
+                          className="rounded-xl bg-[#18181B] px-4 py-2 text-[12.5px] font-semibold text-white active:scale-[0.98]"
+                        >
+                          {draft.editingId ? 'Lưu thay đổi' : 'Lưu môn học'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => openAddCourse(sem.id)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-[12.5px] font-semibold text-[#111315] border border-[#E5E7EB] active:scale-[0.98]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Thêm môn học</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSemester(sem.id)}
+                        className="text-[12px] font-medium text-[#9CA3AF] hover:text-[#DC2626] px-2 py-1"
+                      >
+                        Xóa kỳ
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </section>
+    </div>
+  );
+}

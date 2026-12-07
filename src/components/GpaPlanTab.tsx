@@ -28,6 +28,8 @@ interface GpaPlanTabProps {
   creditsPerCourse: number;
   retakes: RetakeCourse[];
   setRetakes: (v: RetakeCourse[]) => void;
+  transcriptGpa?: number;
+  transcriptGpaCredits?: number;
 }
 
 const OLD_GRADE_OPTIONS: CtuLetterGrade[] = ['D', 'D+', 'C', 'C+', 'B', 'B+'];
@@ -52,6 +54,8 @@ export function GpaPlanTab({
   creditsPerCourse,
   retakes,
   setRetakes,
+  transcriptGpa = 0,
+  transcriptGpaCredits = 0,
 }: GpaPlanTabProps) {
   const [isEditingCurrent, setIsEditingCurrent] = useState(false);
   const [retakeOpen, setRetakeOpen] = useState(retakes.length > 0);
@@ -110,15 +114,29 @@ export function GpaPlanTab({
       <section>
         {!isEditingCurrent ? (
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[14px] font-semibold text-[#111315]">Hiện tại</span>
-              <button
-                type="button"
-                onClick={() => setIsEditingCurrent(true)}
-                className="text-[14px] font-medium text-[#6B7280] active:text-[#111315] py-0.5 px-1 -mr-1 transition-colors"
-              >
-                Sửa
-              </button>
+              <div className="flex items-center gap-3">
+                {transcriptGpaCredits > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentGpaStr(transcriptGpa.toFixed(2));
+                      setEarnedCreditsStr(String(transcriptGpaCredits));
+                    }}
+                    className="rounded-full bg-[#F5F6F8] px-2.5 py-1 text-[12px] font-semibold text-[#111315] active:scale-[0.97] transition-transform"
+                  >
+                    Lấy từ Bảng điểm
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCurrent(true)}
+                  className="text-[14px] font-medium text-[#6B7280] active:text-[#111315] py-0.5 px-1 -mr-1 transition-colors"
+                >
+                  Sửa
+                </button>
+              </div>
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
               <span className="text-[28px] font-bold tracking-[-0.025em] text-[#111315] leading-none">
@@ -271,12 +289,23 @@ export function GpaPlanTab({
 
       {/* SECTION 3: TỔNG TÍN CHỈ CHƯƠNG TRÌNH */}
       <section>
-        <label
-          htmlFor="total-credits-input"
-          className="block text-[12.5px] font-medium text-[#6B7280]"
-        >
-          Tổng tín chỉ chương trình
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="total-credits-input"
+            className="block text-[12.5px] font-medium text-[#6B7280]"
+          >
+            Tổng tín chỉ tính GPA
+          </label>
+          {totalCredits !== 117 && (
+            <button
+              type="button"
+              onClick={() => setTotalCreditsStr('117')}
+              className="text-[11.5px] font-semibold text-[#4B5563] hover:text-[#111315] tabular-nums"
+            >
+              VLKT: 117 TC
+            </button>
+          )}
+        </div>
         <div className="relative mt-1 border-b border-[#E5E7EB] focus-within:border-[#111315] transition-colors">
           <input
             id="total-credits-input"
