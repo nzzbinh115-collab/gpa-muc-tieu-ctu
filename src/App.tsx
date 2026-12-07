@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { HelpCircle, Moon, Sun } from 'lucide-react';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useTheme } from './hooks/useTheme';
@@ -6,6 +6,7 @@ import { GpaPlanTab } from './components/GpaPlanTab';
 import { TranscriptTab } from './components/TranscriptTab';
 import { ComponentGradeTab } from './components/ComponentGradeTab';
 import { HelpSheet } from './components/HelpSheet';
+import { UpdateModal } from './components/UpdateModal';
 import {
   calculateTranscriptSummary,
   type GradeComponentItem,
@@ -13,6 +14,11 @@ import {
   type SemesterRecord,
 } from './lib/ctuGpa';
 import type { AppBackupData } from './lib/backup';
+import {
+  APP_VERSION,
+  checkForAppUpdate,
+  type ReleaseInfo,
+} from './lib/updater';
 import { VLKT_PROGRAM_GPA_CREDITS } from './data/vlktCurriculum';
 
 type ActiveTab = 'plan' | 'transcript' | 'component';
@@ -52,6 +58,32 @@ export default function App() {
     'ctu_gpa_components',
     DEFAULT_COMPONENTS
   );
+  const [dismissedVersion, setDismissedVersion] = useLocalStorage<string>(
+    'ctu_gpa_dismissed_update',
+    ''
+  );
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseInfo | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+
+  const runUpdateCheck = useCallback(
+    async (silent: boolean) => {
+      const res = await checkForAppUpdate(APP_VERSION);
+      if (res.status === 'update_available' && res.release) {
+        setAvailableUpdate(res.release);
+        if (!silent || dismissedVersion !== res.release.version) {
+          setUpdateModalOpen(true);
+        }
+      }
+      return res.status;
+    },
+    [dismissedVersion]
+  );
+
+  useEffect(() => {
+    // Tự kiểm tra bản cập nhật mới 1 lần khi mở app (chỉ chạy khi có mạng, không ảnh hưởng offline)
+    void runUpdateCheck(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const transcriptSummary = useMemo(
     () => calculateTranscriptSummary(semesters),
@@ -202,6 +234,21 @@ export default function App() {
           onChangeThemeMode={setThemeMode}
           backupData={backupData}
           onRestoreBackup={handleRestoreBackup}
+          onCheckUpdate={() => runUpdateCheck(false)}
+          availableUpdate={availableUpdate}
+          onOpenUpdateModal={() => setUpdateModalOpen(true)}
+        />
+
+        {/* Auto Update & Changelog Dialog */}
+        <UpdateModal
+          release={updateModalOpen ? availableUpdate : null}
+          currentVersion={APP_VERSION}
+          onDismiss={() => {
+            if (availableUpdate) {
+              setDismissedVersion(availableUpdate.version);
+            }
+            setUpdateModalOpen(false);
+          }}
         />
       </div>
     </div>

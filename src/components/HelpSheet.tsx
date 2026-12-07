@@ -5,6 +5,7 @@ import {
   Download,
   Monitor,
   Moon,
+  RefreshCw,
   Sun,
   Upload,
   X,
@@ -15,6 +16,7 @@ import {
   parseBackupJson,
   type AppBackupData,
 } from '../lib/backup';
+import { APP_VERSION, type ReleaseInfo } from '../lib/updater';
 import type { ThemeMode } from '../hooks/useTheme';
 
 interface HelpSheetProps {
@@ -26,6 +28,9 @@ interface HelpSheetProps {
   onChangeThemeMode: (mode: ThemeMode) => void;
   backupData: AppBackupData;
   onRestoreBackup: (data: AppBackupData) => void;
+  onCheckUpdate: () => Promise<'update_available' | 'up_to_date' | 'error'>;
+  availableUpdate: ReleaseInfo | null;
+  onOpenUpdateModal: () => void;
 }
 
 const THEME_OPTIONS: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
@@ -43,6 +48,9 @@ export function HelpSheet({
   onChangeThemeMode,
   backupData,
   onRestoreBackup,
+  onCheckUpdate,
+  availableUpdate,
+  onOpenUpdateModal,
 }: HelpSheetProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMsg, setStatusMsg] = useState<{
@@ -50,10 +58,13 @@ export function HelpSheet({
     text: string;
   } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateHint, setUpdateHint] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
       setStatusMsg(null);
+      setUpdateHint(null);
       return;
     }
     const prevOverflow = document.body.style.overflow;
@@ -329,6 +340,55 @@ export function HelpSheet({
             loại Xuất sắc / Giỏi bị hạ 1 bậc nếu khối lượng học phần phải học lại
             vượt quá 5% tổng số tín chỉ chương trình.
           </p>
+        </div>
+
+        {/* App version & manual update check */}
+        <div className="mt-4 flex items-center justify-between gap-2 pt-3 border-t border-[var(--border-hairline)]">
+          <div className="text-[12px] text-[var(--ink-secondary)] tabular-nums">
+            <div>Phiên bản v{APP_VERSION}</div>
+            {updateHint && (
+              <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
+                {updateHint}
+              </div>
+            )}
+          </div>
+
+          {availableUpdate ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenUpdateModal();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--green-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--green-ink)] tabular-nums active:scale-[0.97]"
+            >
+              <span>Có bản v{availableUpdate.version}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={async () => {
+                setCheckingUpdate(true);
+                setUpdateHint(null);
+                const status = await onCheckUpdate();
+                setCheckingUpdate(false);
+                if (status === 'update_available') {
+                  onClose();
+                } else if (status === 'up_to_date') {
+                  setUpdateHint('Bạn đang dùng bản mới nhất.');
+                } else {
+                  setUpdateHint('Không kiểm tra được (kiểm tra kết nối mạng).');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-pill)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] disabled:opacity-60 active:scale-[0.97]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+              />
+              <span>{checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra cập nhật'}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>
