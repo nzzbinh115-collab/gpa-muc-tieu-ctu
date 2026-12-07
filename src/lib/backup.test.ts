@@ -26,6 +26,8 @@ const SAMPLE_DATA: AppBackupData = {
           credits: 3,
           score10: 8.5,
           isConditional: false,
+          lecturer: 'Thầy Nguyễn Văn A',
+          review: 'Thầy giảng dễ hiểu, đề thi sát bài tập.',
         },
       ],
     },
@@ -48,6 +50,8 @@ describe('Backup & Restore JSON', () => {
       expect(parsed.data.currentGpaStr).toBe('3.45');
       expect(parsed.data.semesters).toHaveLength(1);
       expect(parsed.data.semesters[0].courses[0].code).toBe('TN261');
+      expect(parsed.data.semesters[0].courses[0].lecturer).toBe('Thầy Nguyễn Văn A');
+      expect(parsed.data.semesters[0].courses[0].review).toContain('Thầy giảng dễ hiểu');
     }
   });
 

@@ -115,7 +115,9 @@ export function GpaPlanTab({
         {!isEditingCurrent ? (
           <div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-semibold text-[#111315]">Hiện tại</span>
+              <span className="text-[14px] font-semibold text-[var(--ink)]">
+                Hiện tại
+              </span>
               <div className="flex items-center gap-3">
                 {transcriptGpaCredits > 0 && (
                   <button
@@ -124,7 +126,7 @@ export function GpaPlanTab({
                       setCurrentGpaStr(transcriptGpa.toFixed(2));
                       setEarnedCreditsStr(String(transcriptGpaCredits));
                     }}
-                    className="rounded-full bg-[#F5F6F8] px-2.5 py-1 text-[12px] font-semibold text-[#111315] active:scale-[0.97] transition-transform"
+                    className="rounded-full bg-[var(--surface-pill)] px-2.5 py-1 text-[12px] font-semibold text-[var(--ink)] active:scale-[0.97] transition-transform"
                   >
                     Lấy từ Bảng điểm
                   </button>
@@ -132,24 +134,24 @@ export function GpaPlanTab({
                 <button
                   type="button"
                   onClick={() => setIsEditingCurrent(true)}
-                  className="text-[14px] font-medium text-[#6B7280] active:text-[#111315] py-0.5 px-1 -mr-1 transition-colors"
+                  className="text-[14px] font-medium text-[var(--ink-secondary)] active:text-[var(--ink)] py-0.5 px-1 -mr-1 transition-colors"
                 >
                   Sửa
                 </button>
               </div>
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-[28px] font-bold tracking-[-0.025em] text-[#111315] leading-none">
+              <span className="text-[28px] font-bold tracking-[-0.025em] text-[var(--ink)] leading-none">
                 {currentGpa.toFixed(2)}
               </span>
-              <span className="text-[15px] text-[#9CA3AF] font-normal">
+              <span className="text-[15px] text-[var(--ink-muted)] font-normal">
                 / 4.0 · {earnedCredits} tín chỉ
               </span>
             </div>
             {plan.retakeGpaDelta > 0.0005 && (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#F0FDF4] px-2.5 py-1 text-[12px] font-medium text-[#15803D] tabular-nums">
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--green-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--green-ink)] tabular-nums">
                 <span>Sau cải thiện: {plan.effectiveCurrentGpa.toFixed(2)}</span>
-                <span className="text-[#86EFAC]">·</span>
+                <span className="opacity-50">·</span>
                 <span>+{plan.retakeGpaDelta.toFixed(2)}</span>
               </div>
             )}
@@ -157,13 +159,13 @@ export function GpaPlanTab({
         ) : (
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[14px] font-semibold text-[#111315]">
+              <span className="text-[14px] font-semibold text-[var(--ink)]">
                 Cập nhật hiện tại
               </span>
               <button
                 type="button"
                 onClick={() => setIsEditingCurrent(false)}
-                className="text-[14px] font-semibold text-[#111315] py-0.5 px-1 -mr-1"
+                className="text-[14px] font-semibold text-[var(--ink)] py-0.5 px-1 -mr-1"
               >
                 Xong
               </button>
@@ -172,11 +174,11 @@ export function GpaPlanTab({
               <div>
                 <label
                   htmlFor="current-gpa-input"
-                  className="block text-[12px] font-medium text-[#6B7280]"
+                  className="block text-[12px] font-medium text-[var(--ink-secondary)]"
                 >
                   GPA hiện tại
                 </label>
-                <div className="relative mt-1 border-b border-[#E5E7EB] focus-within:border-[#111315] transition-colors">
+                <div className="relative mt-1 border-b border-[var(--border-input)] focus-within:border-[var(--ink)] transition-colors">
                   <input
                     id="current-gpa-input"
                     type="text"
@@ -184,14 +186,14 @@ export function GpaPlanTab({
                     value={currentGpaStr}
                     onChange={(e) => setCurrentGpaStr(e.target.value)}
                     placeholder="0.00"
-                    className="w-full bg-transparent py-2 pr-7 text-[17px] font-medium text-[#111315] tabular-nums outline-none placeholder:text-[#C4C9D2]"
+                    className="w-full bg-transparent py-2 pr-7 text-[17px] font-medium text-[var(--ink)] tabular-nums outline-none placeholder:text-[var(--ink-faint)]"
                   />
                   {currentGpaStr && (
                     <button
                       type="button"
                       onClick={() => setCurrentGpaStr('')}
                       aria-label="Xóa GPA hiện tại"
-                      className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[#D1D5DB] text-white"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--clear-bg)] text-[var(--clear-ink)]"
                     >
                       <X className="h-3 w-3 stroke-[2.5]" />
                     </button>
@@ -202,11 +204,11 @@ export function GpaPlanTab({
               <div>
                 <label
                   htmlFor="earned-credits-input"
-                  className="block text-[12px] font-medium text-[#6B7280]"
+                  className="block text-[12px] font-medium text-[var(--ink-secondary)]"
                 >
                   Tín chỉ đã tích lũy
                 </label>
-                <div className="relative mt-1 border-b border-[#E5E7EB] focus-within:border-[#111315] transition-colors">
+                <div className="relative mt-1 border-b border-[var(--border-input)] focus-within:border-[var(--ink)] transition-colors">
                   <input
                     id="earned-credits-input"
                     type="text"
@@ -216,14 +218,14 @@ export function GpaPlanTab({
                       setEarnedCreditsStr(e.target.value.replace(/[^\d]/g, ''))
                     }
                     placeholder="0"
-                    className="w-full bg-transparent py-2 pr-7 text-[17px] font-medium text-[#111315] tabular-nums outline-none placeholder:text-[#C4C9D2]"
+                    className="w-full bg-transparent py-2 pr-7 text-[17px] font-medium text-[var(--ink)] tabular-nums outline-none placeholder:text-[var(--ink-faint)]"
                   />
                   {earnedCreditsStr && (
                     <button
                       type="button"
                       onClick={() => setEarnedCreditsStr('')}
                       aria-label="Xóa tín chỉ đã tích lũy"
-                      className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[#D1D5DB] text-white"
+                      className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--clear-bg)] text-[var(--clear-ink)]"
                     >
                       <X className="h-3 w-3 stroke-[2.5]" />
                     </button>
@@ -239,11 +241,11 @@ export function GpaPlanTab({
       <section>
         <label
           htmlFor="target-gpa-input"
-          className="block text-[12.5px] font-medium text-[#6B7280]"
+          className="block text-[12.5px] font-medium text-[var(--ink-secondary)]"
         >
           GPA mục tiêu
         </label>
-        <div className="relative mt-1 border-b border-[#E5E7EB] focus-within:border-[#111315] transition-colors">
+        <div className="relative mt-1 border-b border-[var(--border-input)] focus-within:border-[var(--ink)] transition-colors">
           <input
             id="target-gpa-input"
             type="text"
@@ -251,14 +253,14 @@ export function GpaPlanTab({
             value={targetGpaStr}
             onChange={(e) => setTargetGpaStr(e.target.value)}
             placeholder="3.2"
-            className="w-full bg-transparent py-2 pr-8 text-[18px] font-medium text-[#111315] tabular-nums outline-none placeholder:text-[#C4C9D2]"
+            className="w-full bg-transparent py-2 pr-8 text-[18px] font-medium text-[var(--ink)] tabular-nums outline-none placeholder:text-[var(--ink-faint)]"
           />
           {targetGpaStr && (
             <button
               type="button"
               onClick={() => setTargetGpaStr('')}
               aria-label="Xóa GPA mục tiêu"
-              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[#D1D5DB] text-white"
+              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--clear-bg)] text-[var(--clear-ink)]"
             >
               <X className="h-3 w-3 stroke-[2.5]" />
             </button>
@@ -276,8 +278,8 @@ export function GpaPlanTab({
                 onClick={() => setTargetGpaStr(preset.value.toString())}
                 className={`rounded-full px-3.5 py-1.5 text-[13px] tabular-nums transition-all duration-150 active:scale-[0.97] ${
                   isSelected
-                    ? 'bg-[#18181B] text-white font-semibold'
-                    : 'bg-[#F5F6F8] text-[#4B5563] font-medium hover:bg-[#ECEEF2]'
+                    ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)] font-semibold'
+                    : 'bg-[var(--surface-pill)] text-[var(--ink-strong)] font-medium hover:bg-[var(--surface-pill-hover)]'
                 }`}
               >
                 {preset.label} · {preset.value.toFixed(1)}
@@ -292,7 +294,7 @@ export function GpaPlanTab({
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="total-credits-input"
-            className="block text-[12.5px] font-medium text-[#6B7280]"
+            className="block text-[12.5px] font-medium text-[var(--ink-secondary)]"
           >
             Tổng tín chỉ tính GPA
           </label>
@@ -300,13 +302,13 @@ export function GpaPlanTab({
             <button
               type="button"
               onClick={() => setTotalCreditsStr('117')}
-              className="text-[11.5px] font-semibold text-[#4B5563] hover:text-[#111315] tabular-nums"
+              className="text-[11.5px] font-semibold text-[var(--ink-strong)] hover:text-[var(--ink)] tabular-nums"
             >
               VLKT: 117 TC
             </button>
           )}
         </div>
-        <div className="relative mt-1 border-b border-[#E5E7EB] focus-within:border-[#111315] transition-colors">
+        <div className="relative mt-1 border-b border-[var(--border-input)] focus-within:border-[var(--ink)] transition-colors">
           <input
             id="total-credits-input"
             type="text"
@@ -315,15 +317,15 @@ export function GpaPlanTab({
             onChange={(e) =>
               setTotalCreditsStr(e.target.value.replace(/[^\d]/g, ''))
             }
-            placeholder="130"
-            className="w-full bg-transparent py-2 pr-8 text-[18px] font-medium text-[#111315] tabular-nums outline-none placeholder:text-[#C4C9D2]"
+            placeholder="117"
+            className="w-full bg-transparent py-2 pr-8 text-[18px] font-medium text-[var(--ink)] tabular-nums outline-none placeholder:text-[var(--ink-faint)]"
           />
           {totalCreditsStr && (
             <button
               type="button"
               onClick={() => setTotalCreditsStr('')}
               aria-label="Xóa tổng tín chỉ"
-              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[#D1D5DB] text-white"
+              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--clear-bg)] text-[var(--clear-ink)]"
             >
               <X className="h-3 w-3 stroke-[2.5]" />
             </button>
@@ -332,13 +334,13 @@ export function GpaPlanTab({
 
         {/* Progress Bar */}
         <div className="mt-3">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#ECEEF2]">
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--progress-track)]">
             <div
-              className="h-full rounded-full bg-[#3F3F46] transition-all duration-300 ease-out"
+              className="h-full rounded-full bg-[var(--progress-fill)] transition-all duration-300 ease-out"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[12px] text-[#6B7280] tabular-nums">
+          <div className="mt-1.5 flex items-center justify-between text-[12px] text-[var(--ink-secondary)] tabular-nums">
             <span>
               Đã tích lũy {earnedCredits}/{totalCredits} tín chỉ
             </span>
@@ -350,9 +352,9 @@ export function GpaPlanTab({
       </section>
 
       {/* SECTION 4: RESULT CARD */}
-      <section className="rounded-2xl bg-[#F7F8FA] p-4">
+      <section className="rounded-2xl bg-[var(--surface-subtle)] p-4">
         {plan.status === 'invalid' ? (
-          <div className="flex items-start gap-2.5 rounded-xl bg-[#FEF2F2] p-3.5 text-[13.5px] text-[#B91C1C]">
+          <div className="flex items-start gap-2.5 rounded-xl bg-[var(--red-bg)] p-3.5 text-[13.5px] text-[var(--red-ink)]">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               Tổng tín chỉ chương trình phải lớn hơn 0 và lớn hơn hoặc bằng số tín chỉ
@@ -362,10 +364,10 @@ export function GpaPlanTab({
         ) : (
           <>
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[#111315] tabular-nums">
+              <h2 className="text-[16px] font-bold tracking-[-0.015em] text-[var(--ink)] tabular-nums">
                 Để đạt {plan.targetRank} ({plan.targetGpa.toFixed(2)})
               </h2>
-              <span className="text-[13px] text-[#6B7280] tabular-nums shrink-0">
+              <span className="text-[13px] text-[var(--ink-secondary)] tabular-nums shrink-0">
                 {plan.remainingCredits > 0
                   ? `còn ${plan.remainingCourses} môn`
                   : 'đã đủ tín chỉ'}
@@ -374,7 +376,7 @@ export function GpaPlanTab({
 
             {plan.status === 'impossible' && (
               <div className="mt-3 space-y-2.5">
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#FEF2F2] px-3.5 py-3 text-[13.5px] leading-relaxed text-[#B91C1C]">
+                <div className="flex items-start gap-2.5 rounded-xl bg-[var(--red-bg)] px-3.5 py-3 text-[13.5px] leading-relaxed text-[var(--red-ink)]">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <div>
                     <p>
@@ -397,7 +399,7 @@ export function GpaPlanTab({
                       setRetakeOpen(true);
                       if (retakes.length === 0) handleAddRetake();
                     }}
-                    className="w-full rounded-xl bg-white py-2.5 px-3.5 text-[13px] font-semibold text-[#111315] border border-[#E5E7EB] active:scale-[0.99] transition-transform"
+                    className="w-full rounded-xl bg-[var(--surface-elevated)] py-2.5 px-3.5 text-[13px] font-semibold text-[var(--ink)] border border-[var(--border-input)] active:scale-[0.99] transition-transform"
                   >
                     Thử giả lập học cải thiện môn điểm thấp →
                   </button>
@@ -406,7 +408,7 @@ export function GpaPlanTab({
             )}
 
             {plan.status === 'achieved' && (
-              <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-[#F0FDF4] px-3.5 py-3 text-[13.5px] leading-relaxed text-[#15803D]">
+              <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-[var(--green-bg)] px-3.5 py-3 text-[13.5px] leading-relaxed text-[var(--green-ink)]">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   {plan.remainingCredits === 0 ? (
@@ -431,9 +433,9 @@ export function GpaPlanTab({
 
             {plan.status === 'achievable' && (
               <div className="mt-1.5">
-                <p className="text-[13px] text-[#6B7280] tabular-nums">
+                <p className="text-[13px] text-[var(--ink-secondary)] tabular-nums">
                   ≈ trung bình{' '}
-                  <span className="font-semibold text-[#374151]">
+                  <span className="font-semibold text-[var(--ink-strong)]">
                     {plan.requiredRemainingGpa.toFixed(2)}
                   </span>{' '}
                   cho {plan.remainingCredits} tín chỉ còn lại
@@ -441,17 +443,17 @@ export function GpaPlanTab({
 
                 {/* Drop budget summary boxes */}
                 <div className="mt-3 grid grid-cols-[1fr_1.45fr] gap-2.5">
-                  <div className="flex flex-col items-center justify-center rounded-xl bg-white px-3 py-3.5 text-center">
-                    <span className="text-[28px] font-bold leading-none text-[#15803D] tabular-nums">
+                  <div className="flex flex-col items-center justify-center rounded-xl bg-[var(--surface-elevated)] px-3 py-3.5 text-center">
+                    <span className="text-[28px] font-bold leading-none text-[var(--green-ink)] tabular-nums">
                       {plan.dropBudget}
                     </span>
-                    <span className="mt-1.5 text-[12px] font-medium text-[#15803D]">
+                    <span className="mt-1.5 text-[12px] font-medium text-[var(--green-ink)]">
                       lượt được hụt A
                     </span>
                   </div>
 
-                  <div className="flex flex-col justify-center rounded-xl bg-white px-3.5 py-3">
-                    <span className="text-[12.5px] font-medium text-[#374151]">
+                  <div className="flex flex-col justify-center rounded-xl bg-[var(--surface-elevated)] px-3.5 py-3">
+                    <span className="text-[12.5px] font-medium text-[var(--ink-strong)]">
                       Mỗi môn dưới A dùng
                     </span>
                     <div className="mt-2 flex flex-wrap gap-1.5 tabular-nums">
@@ -463,7 +465,7 @@ export function GpaPlanTab({
                       ].map((item) => (
                         <span
                           key={item.label}
-                          className="rounded-md bg-[#F3F4F6] px-2 py-0.5 text-[11.5px] font-medium text-[#4B5563]"
+                          className="rounded-md bg-[var(--surface-pill)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--ink-strong)]"
                         >
                           {item.label} {item.cost}
                         </span>
@@ -475,13 +477,13 @@ export function GpaPlanTab({
                 {/* Combinations Table */}
                 {plan.combinations.length > 0 && (
                   <div className="mt-4">
-                    <h3 className="text-[14px] font-bold text-[#111315] mb-2">
+                    <h3 className="text-[14px] font-bold text-[var(--ink)] mb-2">
                       Các cách đạt
                     </h3>
-                    <div className="overflow-hidden rounded-xl bg-white">
+                    <div className="overflow-hidden rounded-xl bg-[var(--surface-elevated)]">
                       <table className="w-full text-center text-[13px] tabular-nums">
                         <thead>
-                          <tr className="border-b border-[#F3F4F6] text-[11.5px] font-medium text-[#9CA3AF]">
+                          <tr className="border-b border-[var(--border-subtle)] text-[11.5px] font-medium text-[var(--ink-muted)]">
                             <th className="py-2.5 pl-3 pr-1 text-left font-normal w-7"></th>
                             <th className="py-2.5 px-1 font-medium">A</th>
                             <th className="py-2.5 px-1 font-medium">B+</th>
@@ -493,20 +495,20 @@ export function GpaPlanTab({
                             </th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#F7F8FA]">
+                        <tbody className="divide-y divide-[var(--border-subtle)]">
                           {plan.combinations.map((row, idx) => (
                             <tr key={idx}>
-                              <td className="py-2.5 pl-3 pr-1 text-left text-[12px] text-[#9CA3AF]">
+                              <td className="py-2.5 pl-3 pr-1 text-left text-[12px] text-[var(--ink-muted)]">
                                 {idx + 1}
                               </td>
-                              <td className="py-2.5 px-1 font-bold text-[#111315]">
+                              <td className="py-2.5 px-1 font-bold text-[var(--ink)]">
                                 {row.A > 0 ? row.A : '–'}
                               </td>
                               <td
                                 className={`py-2.5 px-1 ${
                                   row['B+'] > 0
-                                    ? 'font-medium text-[#374151]'
-                                    : 'text-[#CBD5E1]'
+                                    ? 'font-medium text-[var(--ink-strong)]'
+                                    : 'text-[var(--ink-faint)]'
                                 }`}
                               >
                                 {row['B+'] > 0 ? row['B+'] : '–'}
@@ -514,8 +516,8 @@ export function GpaPlanTab({
                               <td
                                 className={`py-2.5 px-1 ${
                                   row.B > 0
-                                    ? 'font-medium text-[#374151]'
-                                    : 'text-[#CBD5E1]'
+                                    ? 'font-medium text-[var(--ink-strong)]'
+                                    : 'text-[var(--ink-faint)]'
                                 }`}
                               >
                                 {row.B > 0 ? row.B : '–'}
@@ -523,8 +525,8 @@ export function GpaPlanTab({
                               <td
                                 className={`py-2.5 px-1 ${
                                   row['C+'] > 0
-                                    ? 'font-medium text-[#374151]'
-                                    : 'text-[#CBD5E1]'
+                                    ? 'font-medium text-[var(--ink-strong)]'
+                                    : 'text-[var(--ink-faint)]'
                                 }`}
                               >
                                 {row['C+'] > 0 ? row['C+'] : '–'}
@@ -532,13 +534,13 @@ export function GpaPlanTab({
                               <td
                                 className={`py-2.5 px-1 ${
                                   row.C > 0
-                                    ? 'font-medium text-[#374151]'
-                                    : 'text-[#CBD5E1]'
+                                    ? 'font-medium text-[var(--ink-strong)]'
+                                    : 'text-[var(--ink-faint)]'
                                 }`}
                               >
                                 {row.C > 0 ? row.C : '–'}
                               </td>
-                              <td className="py-2.5 pl-1 pr-3 text-right text-[12px] text-[#6B7280]">
+                              <td className="py-2.5 pl-1 pr-3 text-right text-[12px] text-[var(--ink-secondary)]">
                                 {row.usedDrops}/{row.budget}
                               </td>
                             </tr>
@@ -555,35 +557,35 @@ export function GpaPlanTab({
       </section>
 
       {/* SECTION 5: GIẢ LẬP HỌC CẢI THIỆN */}
-      <section className="rounded-2xl border border-[#ECEEF2] bg-white">
+      <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)]">
         <button
           type="button"
           onClick={() => setRetakeOpen((prev) => !prev)}
           className="flex w-full items-center justify-between px-4 py-3.5 text-left"
         >
           <div className="flex items-center gap-2.5">
-            <RotateCcw className="h-4 w-4 text-[#4B5563]" />
+            <RotateCcw className="h-4 w-4 text-[var(--ink-secondary)]" />
             <div>
-              <span className="text-[14px] font-semibold text-[#111315]">
+              <span className="text-[14px] font-semibold text-[var(--ink)]">
                 Giả lập học cải thiện
               </span>
               {retakes.length > 0 && (
-                <span className="ml-2 rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[11.5px] font-semibold text-[#15803D] tabular-nums">
+                <span className="ml-2 rounded-full bg-[var(--green-bg)] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--green-ink)] tabular-nums">
                   {retakes.length} môn · +{plan.retakeGpaDelta.toFixed(2)}
                 </span>
               )}
             </div>
           </div>
           <ChevronDown
-            className={`h-4 w-4 text-[#6B7280] transition-transform duration-200 ${
+            className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform duration-200 ${
               retakeOpen ? 'rotate-180' : ''
             }`}
           />
         </button>
 
         {retakeOpen && (
-          <div className="border-t border-[#F1F3F6] px-4 pt-3 pb-4 space-y-3">
-            <p className="text-[12px] leading-relaxed text-[#6B7280]">
+          <div className="border-t border-[var(--border-subtle)] px-4 pt-3 pb-4 space-y-3">
+            <p className="text-[12px] leading-relaxed text-[var(--ink-secondary)]">
               Học cải thiện thay điểm cũ bằng điểm mới cao hơn (không tăng tổng tín chỉ
               tích lũy).
             </p>
@@ -593,9 +595,9 @@ export function GpaPlanTab({
                 {retakes.map((item, idx) => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-2 rounded-xl bg-[#F7F8FA] px-3 py-2 text-[13px] tabular-nums"
+                    className="flex items-center gap-2 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] tabular-nums"
                   >
-                    <span className="text-[12px] font-medium text-[#6B7280] w-5">
+                    <span className="text-[12px] font-medium text-[var(--ink-secondary)] w-5">
                       #{idx + 1}
                     </span>
 
@@ -607,7 +609,7 @@ export function GpaPlanTab({
                           credits: Number(e.target.value),
                         })
                       }
-                      className="rounded-lg bg-white border border-[#E5E7EB] px-2 py-1 text-[13px] font-medium text-[#111315] outline-none"
+                      className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-input)] px-2 py-1 text-[13px] font-medium text-[var(--ink)] outline-none"
                     >
                       {[1, 2, 3, 4, 5].map((tc) => (
                         <option key={tc} value={tc}>
@@ -624,7 +626,7 @@ export function GpaPlanTab({
                           oldGrade: e.target.value as CtuLetterGrade,
                         })
                       }
-                      className="rounded-lg bg-white border border-[#E5E7EB] px-2 py-1 text-[13px] font-medium text-[#6B7280] outline-none"
+                      className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-input)] px-2 py-1 text-[13px] font-medium text-[var(--ink-secondary)] outline-none"
                     >
                       {OLD_GRADE_OPTIONS.map((g) => (
                         <option key={g} value={g}>
@@ -633,7 +635,7 @@ export function GpaPlanTab({
                       ))}
                     </select>
 
-                    <span className="text-[#9CA3AF] text-[12px]">→</span>
+                    <span className="text-[var(--ink-muted)] text-[12px]">→</span>
 
                     <select
                       aria-label="Điểm dự kiến"
@@ -643,7 +645,7 @@ export function GpaPlanTab({
                           newGrade: e.target.value as CtuLetterGrade,
                         })
                       }
-                      className="rounded-lg bg-white border border-[#E5E7EB] px-2 py-1 text-[13px] font-semibold text-[#15803D] outline-none"
+                      className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-input)] px-2 py-1 text-[13px] font-semibold text-[var(--green-ink)] outline-none"
                     >
                       {NEW_GRADE_OPTIONS.map((g) => (
                         <option key={g} value={g}>
@@ -656,7 +658,7 @@ export function GpaPlanTab({
                       type="button"
                       onClick={() => handleDeleteRetake(item.id)}
                       aria-label="Xóa môn cải thiện"
-                      className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white hover:text-[#DC2626] transition-colors"
+                      className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--red-strong)] transition-colors"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -666,7 +668,7 @@ export function GpaPlanTab({
             )}
 
             {exceedsRetakeLimit && (
-              <div className="flex items-start gap-2 rounded-xl bg-[#FFFBEB] px-3 py-2.5 text-[12px] text-[#B45309] tabular-nums">
+              <div className="flex items-start gap-2 rounded-xl bg-[var(--amber-bg)] px-3 py-2.5 text-[12px] text-[var(--amber-ink)] tabular-nums">
                 <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>
                   Tổng {plan.retakeCreditsTotal} TC cải thiện vượt quá 5% chương trình (
@@ -679,7 +681,7 @@ export function GpaPlanTab({
             <button
               type="button"
               onClick={handleAddRetake}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#F5F6F8] py-2.5 text-[13px] font-semibold text-[#111315] hover:bg-[#ECEEF2] active:scale-[0.99] transition-all"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--surface-pill)] py-2.5 text-[13px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-pill-hover)] active:scale-[0.99] transition-all"
             >
               <Plus className="h-4 w-4" />
               <span>Thêm môn cải thiện</span>
@@ -689,7 +691,7 @@ export function GpaPlanTab({
       </section>
 
       {/* FOOTNOTE */}
-      <p className="text-[11.5px] leading-relaxed text-[#9CA3AF]">
+      <p className="text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
         Giả sử mỗi môn {creditsPerCourse} tín chỉ theo thang điểm 4.0 ĐH Cần Thơ (A =
         4.0, mỗi bậc giảm 0.5). Xếp loại chỉ dựa trên GPA, chưa xét trường hợp bị hạ
         mức xếp loại (học lại quá 5% tổng tín chỉ hoặc bị kỷ luật).

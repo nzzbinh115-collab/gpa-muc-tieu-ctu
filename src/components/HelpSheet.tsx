@@ -1,26 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Download, Upload, X, AlertCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  Monitor,
+  Moon,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react';
 import { CTU_GRADES } from '../lib/ctuGpa';
 import {
   exportBackupFile,
   parseBackupJson,
   type AppBackupData,
 } from '../lib/backup';
+import type { ThemeMode } from '../hooks/useTheme';
 
 interface HelpSheetProps {
   open: boolean;
   onClose: () => void;
   creditsPerCourse: number;
   onChangeCreditsPerCourse: (credits: number) => void;
+  themeMode: ThemeMode;
+  onChangeThemeMode: (mode: ThemeMode) => void;
   backupData: AppBackupData;
   onRestoreBackup: (data: AppBackupData) => void;
 }
+
+const THEME_OPTIONS: { id: ThemeMode; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Sáng', icon: Sun },
+  { id: 'dark', label: 'Tối', icon: Moon },
+  { id: 'system', label: 'Hệ thống', icon: Monitor },
+];
 
 export function HelpSheet({
   open,
   onClose,
   creditsPerCourse,
   onChangeCreditsPerCourse,
+  themeMode,
+  onChangeThemeMode,
   backupData,
   onRestoreBackup,
 }: HelpSheetProps) {
@@ -61,7 +81,6 @@ export function HelpSheet({
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
-      // Ignore user dismissing Android share sheet
       if (msg.toLowerCase().includes('cancel')) {
         setStatusMsg(null);
       } else {
@@ -107,25 +126,25 @@ export function HelpSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 transition-opacity duration-200 sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 transition-opacity duration-200 sm:items-center"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Cài đặt, sao lưu và thang điểm CTU"
     >
       <div
-        className="safe-bottom w-full max-w-[440px] max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-white px-5 pt-4 pb-6 shadow-xl sm:rounded-2xl"
+        className="safe-bottom w-full max-w-[440px] max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-[var(--surface)] px-5 pt-4 pb-6 shadow-2xl sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag handle */}
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#E2E5EA] sm:hidden" />
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[var(--border-input)] sm:hidden" />
 
-        <div className="flex items-center justify-between pb-3 border-b border-[#ECEEF2]">
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--border-hairline)]">
           <div>
-            <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[#111315]">
+            <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[var(--ink)]">
               Cài đặt & Quy đổi CTU
             </h2>
-            <p className="text-[12px] text-[#6B7280] mt-0.5">
+            <p className="text-[12px] text-[var(--ink-secondary)] mt-0.5">
               Điều 22 · Làm tròn thang 10 đến 1 chữ số thập phân
             </p>
           </div>
@@ -133,20 +152,48 @@ export function HelpSheet({
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F3F4F6] text-[#4B5563] active:scale-95 transition-transform"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-pill)] text-[var(--ink-secondary)] active:scale-95 transition-transform"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
+        {/* Theme Mode */}
+        <div className="mt-4 rounded-xl bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
+          <div className="text-[13px] font-semibold text-[var(--ink)]">
+            Giao diện hiển thị
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {THEME_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = themeMode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeThemeMode(opt.id)}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-[12.5px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--surface-elevated)] text-[var(--ink-secondary)] border border-[var(--border-input)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Backup & Restore JSON */}
-        <div className="mt-4 rounded-xl bg-[#F7F8FA] p-3.5 space-y-2.5">
+        <div className="mt-3 rounded-xl bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
           <div>
-            <div className="text-[13px] font-semibold text-[#111315]">
+            <div className="text-[13px] font-semibold text-[var(--ink)]">
               Sao lưu & Khôi phục dữ liệu
             </div>
-            <div className="text-[11.5px] text-[#6B7280] mt-0.5">
-              Lưu bảng điểm và mục tiêu thành file .json để phòng khi xóa app hoặc đổi máy.
+            <div className="text-[11.5px] text-[var(--ink-secondary)] mt-0.5">
+              Lưu bảng điểm, đánh giá môn học và mục tiêu thành file .json.
             </div>
           </div>
 
@@ -155,7 +202,7 @@ export function HelpSheet({
               type="button"
               onClick={handleExport}
               disabled={exporting}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#18181B] py-2.5 px-3 text-[12.5px] font-semibold text-white active:scale-[0.98] disabled:opacity-60 transition-transform"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent-bg)] py-2.5 px-3 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.98] disabled:opacity-60 transition-transform"
             >
               <Download className="h-3.5 w-3.5" />
               <span>{exporting ? 'Đang xuất...' : 'Sao lưu (.json)'}</span>
@@ -164,7 +211,7 @@ export function HelpSheet({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-2.5 px-3 text-[12.5px] font-semibold text-[#111315] border border-[#E5E7EB] active:scale-[0.98] transition-transform"
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-[var(--surface-elevated)] py-2.5 px-3 text-[12.5px] font-semibold text-[var(--ink)] border border-[var(--border-input)] active:scale-[0.98] transition-transform"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>Khôi phục (.json)</span>
@@ -183,8 +230,8 @@ export function HelpSheet({
             <div
               className={`flex items-start gap-2 rounded-lg px-3 py-2 text-[12px] leading-relaxed ${
                 statusMsg.type === 'success'
-                  ? 'bg-[#F0FDF4] text-[#15803D]'
-                  : 'bg-[#FEF2F2] text-[#B91C1C]'
+                  ? 'bg-[var(--green-bg)] text-[var(--green-ink)]'
+                  : 'bg-[var(--red-bg)] text-[var(--red-ink)]'
               }`}
             >
               {statusMsg.type === 'success' ? (
@@ -198,12 +245,12 @@ export function HelpSheet({
         </div>
 
         {/* Credits per course setting */}
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-[#F7F8FA] px-3.5 py-3">
+        <div className="mt-3 flex items-center justify-between rounded-xl bg-[var(--surface-subtle)] px-3.5 py-3">
           <div>
-            <div className="text-[13px] font-semibold text-[#111315]">
+            <div className="text-[13px] font-semibold text-[var(--ink)]">
               Tín chỉ trung bình mỗi môn
             </div>
-            <div className="text-[11.5px] text-[#6B7280]">
+            <div className="text-[11.5px] text-[var(--ink-secondary)]">
               Dùng để ước lượng số môn & lượt hụt A
             </div>
           </div>
@@ -217,8 +264,8 @@ export function HelpSheet({
                   onClick={() => onChangeCreditsPerCourse(tc)}
                   className={`h-8 w-9 rounded-full text-[13px] font-semibold tabular-nums transition-colors ${
                     active
-                      ? 'bg-[#111315] text-white'
-                      : 'bg-white text-[#4B5563] border border-[#E5E7EB]'
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--surface-elevated)] text-[var(--ink-secondary)] border border-[var(--border-input)]'
                   }`}
                 >
                   {tc}
@@ -229,9 +276,9 @@ export function HelpSheet({
         </div>
 
         {/* CTU Grade Scale Table */}
-        <div className="mt-4 overflow-hidden rounded-xl border border-[#ECEEF2]">
+        <div className="mt-4 overflow-hidden rounded-xl border border-[var(--border-hairline)]">
           <table className="w-full text-left text-[12.5px] tabular-nums">
-            <thead className="bg-[#F7F8FA] text-[11px] font-semibold text-[#6B7280] whitespace-nowrap">
+            <thead className="bg-[var(--surface-subtle)] text-[11px] font-semibold text-[var(--ink-secondary)] whitespace-nowrap">
               <tr>
                 <th className="py-2.5 pl-3 pr-1.5">Thang 10</th>
                 <th className="py-2.5 px-1.5 text-center">Chữ</th>
@@ -239,21 +286,21 @@ export function HelpSheet({
                 <th className="py-2.5 pl-1.5 pr-3 text-right">Hụt A</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1F3F6] whitespace-nowrap">
+            <tbody className="divide-y divide-[var(--border-subtle)] whitespace-nowrap">
               {CTU_GRADES.map((g) => (
-                <tr key={g.letter} className="bg-white">
-                  <td className="py-2 pl-3 pr-1.5 text-[#374151]">
+                <tr key={g.letter} className="bg-[var(--surface)]">
+                  <td className="py-2 pl-3 pr-1.5 text-[var(--ink-strong)]">
                     {g.letter === 'F'
                       ? '< 4.0'
                       : `${g.min10.toFixed(1)} – ${g.max10.toFixed(1)}`}
                   </td>
-                  <td className="py-2 px-1.5 text-center font-bold text-[#111315]">
+                  <td className="py-2 px-1.5 text-center font-bold text-[var(--ink)]">
                     {g.letter}
                   </td>
-                  <td className="py-2 px-1.5 text-center font-medium text-[#374151]">
+                  <td className="py-2 px-1.5 text-center font-medium text-[var(--ink-strong)]">
                     {g.gpa4.toFixed(1)}
                   </td>
-                  <td className="py-2 pl-1.5 pr-3 text-right text-[#6B7280]">
+                  <td className="py-2 pl-1.5 pr-3 text-right text-[var(--ink-secondary)]">
                     {g.letter === 'A'
                       ? '—'
                       : g.letter === 'F'
@@ -267,8 +314,8 @@ export function HelpSheet({
         </div>
 
         {/* Graduation rank rules */}
-        <div className="mt-4 rounded-xl bg-[#F7F8FA] p-3.5 text-[12px] leading-relaxed text-[#4B5563]">
-          <div className="font-semibold text-[#111315] mb-1">
+        <div className="mt-4 rounded-xl bg-[var(--surface-subtle)] p-3.5 text-[12px] leading-relaxed text-[var(--ink-strong)]">
+          <div className="font-semibold text-[var(--ink)] mb-1">
             Xếp loại tốt nghiệp (Thang 4.0)
           </div>
           <div className="grid grid-cols-2 gap-y-1 tabular-nums">
@@ -277,7 +324,7 @@ export function HelpSheet({
             <span>Khá: 2.50 – 3.19</span>
             <span>Trung bình: 2.00 – 2.49</span>
           </div>
-          <p className="mt-2 text-[11.5px] text-[#6B7280]">
+          <p className="mt-2 text-[11.5px] text-[var(--ink-secondary)]">
             Lưu ý: Học phần chỉ được tính tích lũy khi đạt từ điểm D trở lên. Xếp
             loại Xuất sắc / Giỏi bị hạ 1 bậc nếu khối lượng học phần phải học lại
             vượt quá 5% tổng số tín chỉ chương trình.

@@ -1,8 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
-import { HelpCircle } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { StatusBar, Style } from '@capacitor/status-bar';
+import { useState, useMemo } from 'react';
+import { HelpCircle, Moon, Sun } from 'lucide-react';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useTheme } from './hooks/useTheme';
 import { GpaPlanTab } from './components/GpaPlanTab';
 import { TranscriptTab } from './components/TranscriptTab';
 import { ComponentGradeTab } from './components/ComponentGradeTab';
@@ -27,6 +26,8 @@ const DEFAULT_COMPONENTS: GradeComponentItem[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('plan');
   const [helpOpen, setHelpOpen] = useState(false);
+
+  const { themeMode, setThemeMode, isDark, toggleLightDark } = useTheme();
 
   const [currentGpaStr, setCurrentGpaStr] = useLocalStorage('ctu_gpa_current', '3.30');
   const [earnedCreditsStr, setEarnedCreditsStr] = useLocalStorage(
@@ -57,13 +58,6 @@ export default function App() {
     [semesters]
   );
 
-  useEffect(() => {
-    if (Capacitor.isNativePlatform()) {
-      StatusBar.setStyle({ style: Style.Light }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: '#FFFFFF' }).catch(() => {});
-    }
-  }, []);
-
   const handleSyncTranscriptToPlan = (gpa: number, gpaCredits: number) => {
     setCurrentGpaStr(gpa.toFixed(2));
     setEarnedCreditsStr(String(gpaCredits));
@@ -93,32 +87,52 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#F2F3F5] flex justify-center">
-      <div className="safe-top safe-bottom w-full max-w-[440px] min-h-dvh bg-white flex flex-col">
+    <div className="min-h-dvh bg-[var(--bg-backdrop)] flex justify-center transition-colors duration-200">
+      <div className="safe-top safe-bottom w-full max-w-[440px] min-h-dvh bg-[var(--surface)] flex flex-col transition-colors duration-200">
         {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-30 bg-white">
+        <header className="sticky top-0 z-30 bg-[var(--surface)] transition-colors duration-200">
           <div className="flex h-13 items-center justify-between px-4">
-            <div className="w-11 flex items-center">
-              <span className="rounded-md bg-[#F3F4F6] px-1.5 py-0.5 text-[11px] font-bold tracking-[0.02em] text-[#4B5563]">
+            <div className="w-16 flex items-center">
+              <span className="rounded-md bg-[var(--surface-pill)] px-1.5 py-0.5 text-[11px] font-bold tracking-[0.02em] text-[var(--ink-strong)]">
                 CTU
               </span>
             </div>
-            <h1 className="text-[16.5px] font-bold tracking-[-0.02em] text-[#111315]">
+
+            <h1 className="text-[16.5px] font-bold tracking-[-0.02em] text-[var(--ink)]">
               GPA mục tiêu
             </h1>
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              aria-label="Thang điểm CTU và cài đặt"
-              className="flex h-9 w-11 items-center justify-end text-[#111315] active:opacity-60 transition-opacity"
-            >
-              <HelpCircle className="h-[21px] w-[21px] stroke-[1.75]" />
-            </button>
+
+            <div className="w-16 flex items-center justify-end gap-1">
+              {/* Icon reflects CURRENT active theme: Sun in Light mode, Moon in Dark mode */}
+              <button
+                type="button"
+                onClick={toggleLightDark}
+                aria-label={
+                  isDark ? 'Đang ở chế độ tối, bấm để chuyển sang sáng' : 'Đang ở chế độ sáng, bấm để chuyển sang tối'
+                }
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-pill)] active:scale-95 transition-all"
+              >
+                {isDark ? (
+                  <Moon className="h-[19px] w-[19px] stroke-[1.8]" />
+                ) : (
+                  <Sun className="h-[19px] w-[19px] stroke-[1.8]" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                aria-label="Cài đặt, sao lưu và thang điểm CTU"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-pill)] active:scale-95 transition-all"
+              >
+                <HelpCircle className="h-[20px] w-[20px] stroke-[1.75]" />
+              </button>
+            </div>
           </div>
 
           {/* 3-Tab Bar (Everytime style) */}
           <nav
-            className="grid grid-cols-3 border-b border-[#ECEEF2]"
+            className="grid grid-cols-3 border-b border-[var(--border-hairline)]"
             aria-label="Chế độ tính"
           >
             {(
@@ -134,13 +148,13 @@ export default function App() {
                 onClick={() => setActiveTab(tab.id)}
                 className={`relative py-3 text-[13.5px] whitespace-nowrap transition-colors ${
                   activeTab === tab.id
-                    ? 'font-bold text-[#111315]'
-                    : 'font-medium text-[#9CA3AF]'
+                    ? 'font-bold text-[var(--ink)]'
+                    : 'font-medium text-[var(--ink-muted)]'
                 }`}
               >
                 {tab.label}
                 {activeTab === tab.id && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#111315]" />
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--ink)]" />
                 )}
               </button>
             ))}
@@ -178,12 +192,14 @@ export default function App() {
           )}
         </main>
 
-        {/* Help & CTU Scale Sheet */}
+        {/* Settings, Backup & CTU Scale Sheet */}
         <HelpSheet
           open={helpOpen}
           onClose={() => setHelpOpen(false)}
           creditsPerCourse={creditsPerCourse}
           onChangeCreditsPerCourse={setCreditsPerCourse}
+          themeMode={themeMode}
+          onChangeThemeMode={setThemeMode}
           backupData={backupData}
           onRestoreBackup={handleRestoreBackup}
         />

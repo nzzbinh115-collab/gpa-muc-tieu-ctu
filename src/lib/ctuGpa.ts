@@ -578,6 +578,8 @@ export interface CourseRecord {
   score10: number;
   isConditional: boolean; // Học phần điều kiện (*) - không tính GPA
   specialGrade?: SpecialGrade; // M: Miễn, I: Chưa hoàn thành, W: Rút học phần
+  lecturer?: string; // Tên giảng viên (tùy chọn)
+  review?: string; // Đánh giá / ghi chú môn học sau khi học xong
 }
 
 export interface SemesterRecord {

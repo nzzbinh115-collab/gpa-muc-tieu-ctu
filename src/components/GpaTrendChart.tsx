@@ -13,15 +13,18 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
     return null;
   }
 
-  const height = 172;
-  const padTop = 22;
+  const height = 176;
+  const padTop = 24;
   const padBottom = 30;
   const padLeft = 30;
   const padRight = 22;
   const plotHeight = height - padTop - padBottom;
 
   const stepX = points.length <= 4 ? 76 : 64;
-  const width = Math.max(310, padLeft + padRight + Math.max(1, points.length - 1) * stepX);
+  const width = Math.max(
+    310,
+    padLeft + padRight + Math.max(1, points.length - 1) * stepX
+  );
 
   const getX = (idx: number) => {
     if (points.length === 1) return padLeft + (width - padLeft - padRight) / 2;
@@ -34,35 +37,45 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
   };
 
   const semCoords = points
-    .map((p, i) => (p.semesterGpa !== null ? { x: getX(i), y: getY(p.semesterGpa), val: p.semesterGpa } : null))
+    .map((p, i) =>
+      p.semesterGpa !== null
+        ? { x: getX(i), y: getY(p.semesterGpa), val: p.semesterGpa }
+        : null
+    )
     .filter((c): c is { x: number; y: number; val: number } => c !== null);
 
   const cumCoords = points
-    .map((p, i) => (p.cumulativeGpa !== null ? { x: getX(i), y: getY(p.cumulativeGpa), val: p.cumulativeGpa } : null))
+    .map((p, i) =>
+      p.cumulativeGpa !== null
+        ? { x: getX(i), y: getY(p.cumulativeGpa), val: p.cumulativeGpa }
+        : null
+    )
     .filter((c): c is { x: number; y: number; val: number } => c !== null);
 
   const toPath = (coords: { x: number; y: number }[]) =>
-    coords.map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+    coords
+      .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+      .join(' ');
 
   return (
-    <div className="rounded-2xl bg-[#F7F8FA] p-4">
+    <div className="rounded-2xl bg-[var(--surface-subtle)] p-4">
       <div className="flex items-center justify-between gap-2 mb-2.5">
-        <h2 className="text-[14px] font-bold text-[#111315]">
+        <h2 className="text-[14px] font-bold text-[var(--ink)]">
           Biểu đồ GPA qua các kỳ
         </h2>
-        <div className="flex items-center gap-3 text-[11.5px] font-medium text-[#6B7280]">
+        <div className="flex items-center gap-3 text-[11.5px] font-medium text-[var(--ink-secondary)]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#15803D]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--chart-sem)]" />
             GPA kỳ
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-[#111315]" />
+            <span className="h-2 w-2 rounded-full bg-[var(--chart-cum)]" />
             Tích lũy
           </span>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl bg-white px-2 pt-2 pb-1">
+      <div className="overflow-x-auto rounded-xl bg-[var(--surface-elevated)] px-2 pt-2 pb-1">
         <svg
           width={width}
           height={height}
@@ -81,14 +94,14 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
                   x2={width - padRight}
                   y1={y}
                   y2={y}
-                  stroke="#F1F3F6"
+                  stroke="var(--chart-grid)"
                   strokeWidth="1"
                 />
                 <text
                   x={padLeft - 8}
                   y={y + 3.5}
                   textAnchor="end"
-                  fill="#9CA3AF"
+                  fill="var(--chart-axis)"
                   fontSize="10"
                   className="tabular-nums"
                 >
@@ -103,7 +116,7 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
             <path
               d={toPath(semCoords)}
               fill="none"
-              stroke="#15803D"
+              stroke="var(--chart-sem)"
               strokeWidth="2"
               strokeDasharray="4 3"
               strokeLinecap="round"
@@ -116,7 +129,7 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
             <path
               d={toPath(cumCoords)}
               fill="none"
-              stroke="#111315"
+              stroke="var(--chart-cum)"
               strokeWidth="2.25"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -130,15 +143,15 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
                 cx={c.x}
                 cy={c.y}
                 r="4"
-                fill="#FFFFFF"
-                stroke="#15803D"
+                fill="var(--chart-dot-bg)"
+                stroke="var(--chart-sem)"
                 strokeWidth="2"
               />
               <text
                 x={c.x}
                 y={c.y + 15}
                 textAnchor="middle"
-                fill="#15803D"
+                fill="var(--chart-sem)"
                 fontSize="10"
                 fontWeight="600"
                 className="tabular-nums"
@@ -151,12 +164,12 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
           {/* Cumulative GPA points & labels */}
           {cumCoords.map((c, idx) => (
             <g key={`cum-${idx}`}>
-              <circle cx={c.x} cy={c.y} r="4.2" fill="#111315" />
+              <circle cx={c.x} cy={c.y} r="4.2" fill="var(--chart-cum)" />
               <text
                 x={c.x}
-                y={Math.max(11, c.y - 8)}
+                y={Math.max(12, c.y - 8)}
                 textAnchor="middle"
-                fill="#111315"
+                fill="var(--chart-cum)"
                 fontSize="10.5"
                 fontWeight="700"
                 className="tabular-nums"
@@ -173,7 +186,7 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
               x={getX(idx)}
               y={height - 8}
               textAnchor="middle"
-              fill="#6B7280"
+              fill="var(--chart-label)"
               fontSize="10.5"
               fontWeight="500"
               className="tabular-nums"

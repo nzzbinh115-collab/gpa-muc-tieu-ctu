@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
+  MessageSquareText,
   Pencil,
   Plus,
   Search,
@@ -24,6 +25,7 @@ import {
   type CurriculumCourse,
 } from '../data/vlktCurriculum';
 import { GpaTrendChart } from './GpaTrendChart';
+import { CourseReviewSheet } from './CourseReviewSheet';
 
 interface TranscriptTabProps {
   semesters: SemesterRecord[];
@@ -109,7 +111,25 @@ export function TranscriptTab({
   const [searchFocused, setSearchFocused] = useState(false);
   const [draftError, setDraftError] = useState('');
 
+  const [filterOnlyReviewed, setFilterOnlyReviewed] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<{
+    semId: string;
+    semLabel: string;
+    course: CourseRecord;
+  } | null>(null);
+
   const summary = useMemo(() => calculateTranscriptSummary(semesters), [semesters]);
+
+  const reviewedCount = useMemo(
+    () =>
+      semesters.reduce(
+        (sum, s) =>
+          sum +
+          s.courses.filter((c) => Boolean(c.review?.trim() || c.lecturer?.trim())).length,
+        0
+      ),
+    [semesters]
+  );
 
   const suggestions = useMemo(() => {
     const query = draft.name.trim() || draft.code.trim();
@@ -208,26 +228,39 @@ export function TranscriptTab({
       return;
     }
 
-    const record: CourseRecord = {
-      id: draft.editingId ?? `course-${Date.now()}`,
-      code,
-      name,
-      credits,
-      score10: score10 ?? 0,
-      isConditional: draft.isConditional,
-      ...(isSpecial ? { specialGrade: draft.gradeType as SpecialGrade } : {}),
-    };
-
     setSemesters(
       semesters.map((s) => {
         if (s.id !== semId) return s;
         if (draft.editingId) {
           return {
             ...s,
-            courses: s.courses.map((c) => (c.id === draft.editingId ? record : c)),
+            courses: s.courses.map((c) => {
+              if (c.id !== draft.editingId) return c;
+              const updated: CourseRecord = {
+                id: c.id,
+                code,
+                name,
+                credits,
+                score10: score10 ?? 0,
+                isConditional: draft.isConditional,
+                ...(isSpecial ? { specialGrade: draft.gradeType as SpecialGrade } : {}),
+                ...(c.lecturer ? { lecturer: c.lecturer } : {}),
+                ...(c.review ? { review: c.review } : {}),
+              };
+              return updated;
+            }),
           };
         }
-        return { ...s, courses: [...s.courses, record] };
+        const created: CourseRecord = {
+          id: `course-${Date.now()}`,
+          code,
+          name,
+          credits,
+          score10: score10 ?? 0,
+          isConditional: draft.isConditional,
+          ...(isSpecial ? { specialGrade: draft.gradeType as SpecialGrade } : {}),
+        };
+        return { ...s, courses: [...s.courses, created] };
       })
     );
 
@@ -248,20 +281,42 @@ export function TranscriptTab({
     );
   };
 
+  const handleSaveReview = (lecturer: string, review: string) => {
+    if (!reviewTarget) return;
+    const { semId, course } = reviewTarget;
+    setSemesters(
+      semesters.map((s) => {
+        if (s.id !== semId) return s;
+        return {
+          ...s,
+          courses: s.courses.map((c) => {
+            if (c.id !== course.id) return c;
+            const next: CourseRecord = { ...c };
+            if (lecturer) next.lecturer = lecturer;
+            else delete next.lecturer;
+            if (review) next.review = review;
+            else delete next.review;
+            return next;
+          }),
+        };
+      })
+    );
+  };
+
   return (
     <div className="px-5 pt-5 pb-8 space-y-5">
       {/* OVERALL SUMMARY */}
-      <section className="rounded-2xl bg-[#F7F8FA] p-4">
+      <section className="rounded-2xl bg-[var(--surface-subtle)] p-4">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <span className="text-[12.5px] font-medium text-[#6B7280]">
+            <span className="text-[12.5px] font-medium text-[var(--ink-secondary)]">
               GPA tích lũy (loại học phần *)
             </span>
             <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-              <span className="text-[30px] font-bold tracking-[-0.025em] text-[#111315] leading-none">
+              <span className="text-[30px] font-bold tracking-[-0.025em] text-[var(--ink)] leading-none">
                 {summary.overallGpa.toFixed(2)}
               </span>
-              <span className="text-[13.5px] font-semibold text-[#4B5563]">
+              <span className="text-[13.5px] font-semibold text-[var(--ink-strong)]">
                 {summary.overallGpaCredits > 0 ? getCtuRank(summary.overallGpa) : '—'}
               </span>
             </div>
@@ -273,7 +328,7 @@ export function TranscriptTab({
               onClick={() =>
                 onSyncToPlan(summary.overallGpa, summary.overallGpaCredits)
               }
-              className="inline-flex items-center gap-1 rounded-full bg-[#18181B] px-3 py-1.5 text-[12px] font-semibold text-white active:scale-[0.97] transition-transform shrink-0"
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-[0.97] transition-transform shrink-0"
             >
               <span>Đưa sang Kế hoạch</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -282,22 +337,26 @@ export function TranscriptTab({
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5 tabular-nums">
-          <div className="rounded-xl bg-white px-3 py-2.5">
-            <div className="text-[11.5px] text-[#6B7280]">Tín chỉ tính GPA</div>
-            <div className="mt-0.5 text-[15px] font-bold text-[#111315]">
+          <div className="rounded-xl bg-[var(--surface-elevated)] px-3 py-2.5">
+            <div className="text-[11.5px] text-[var(--ink-secondary)]">
+              Tín chỉ tính GPA
+            </div>
+            <div className="mt-0.5 text-[15px] font-bold text-[var(--ink)]">
               {summary.overallGpaCredits}
-              <span className="text-[12px] font-normal text-[#9CA3AF]">
+              <span className="text-[12px] font-normal text-[var(--ink-muted)]">
                 {' '}
                 / {VLKT_PROGRAM_GPA_CREDITS} TC
               </span>
             </div>
           </div>
 
-          <div className="rounded-xl bg-white px-3 py-2.5">
-            <div className="text-[11.5px] text-[#6B7280]">Tổng tích lũy (gồm *)</div>
-            <div className="mt-0.5 text-[15px] font-bold text-[#111315]">
+          <div className="rounded-xl bg-[var(--surface-elevated)] px-3 py-2.5">
+            <div className="text-[11.5px] text-[var(--ink-secondary)]">
+              Tổng tích lũy (gồm *)
+            </div>
+            <div className="mt-0.5 text-[15px] font-bold text-[var(--ink)]">
               {summary.overallTotalCredits}
-              <span className="text-[12px] font-normal text-[#9CA3AF]">
+              <span className="text-[12px] font-normal text-[var(--ink-muted)]">
                 {' '}
                 / {VLKT_PROGRAM_TOTAL_CREDITS} TC
               </span>
@@ -311,8 +370,8 @@ export function TranscriptTab({
 
       {/* ADD SEMESTER BAR */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-[#111315]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-bold text-[var(--ink)]">
             Danh sách học kỳ ({summary.semesters.length})
           </h2>
           <button
@@ -321,18 +380,47 @@ export function TranscriptTab({
               setAddingSemester((prev) => !prev);
               setSemesterError('');
             }}
-            className="inline-flex items-center gap-1 rounded-full bg-[#F5F6F8] px-3 py-1.5 text-[12.5px] font-semibold text-[#111315] hover:bg-[#ECEEF2] active:scale-[0.97] transition-all"
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-pill)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-pill-hover)] active:scale-[0.97] transition-all"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Thêm học kỳ</span>
           </button>
         </div>
 
+        {/* Review filter bar (shown when at least 1 review exists) */}
+        {reviewedCount > 0 && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setFilterOnlyReviewed(false)}
+              className={`rounded-full px-3 py-1 text-[12px] font-semibold transition-colors ${
+                !filterOnlyReviewed
+                  ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                  : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+              }`}
+            >
+              Tất cả
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterOnlyReviewed(true)}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-semibold tabular-nums transition-colors ${
+                filterOnlyReviewed
+                  ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                  : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+              }`}
+            >
+              <MessageSquareText className="h-3 w-3" />
+              <span>Có đánh giá ({reviewedCount})</span>
+            </button>
+          </div>
+        )}
+
         {addingSemester && (
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-3">
+          <div className="rounded-2xl border border-[var(--border-input)] bg-[var(--surface)] p-3.5 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                   Năm học
                 </label>
                 <select
@@ -341,7 +429,7 @@ export function TranscriptTab({
                     setNewYear(e.target.value);
                     setSemesterError('');
                   }}
-                  className="w-full rounded-xl bg-[#F7F8FA] px-3 py-2 text-[13.5px] font-semibold text-[#111315] tabular-nums outline-none"
+                  className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13.5px] font-semibold text-[var(--ink)] tabular-nums outline-none"
                 >
                   {ACADEMIC_YEARS.map((y) => (
                     <option key={y} value={y}>
@@ -352,7 +440,7 @@ export function TranscriptTab({
               </div>
 
               <div>
-                <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                   Học kỳ
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -366,8 +454,8 @@ export function TranscriptTab({
                       }}
                       className={`rounded-xl py-2 text-[13px] font-semibold transition-colors ${
                         newTerm === t
-                          ? 'bg-[#18181B] text-white'
-                          : 'bg-[#F7F8FA] text-[#4B5563]'
+                          ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                          : 'bg-[var(--surface-subtle)] text-[var(--ink-strong)]'
                       }`}
                     >
                       HK{t}
@@ -378,21 +466,23 @@ export function TranscriptTab({
             </div>
 
             {semesterError && (
-              <p className="text-[12px] font-medium text-[#DC2626]">{semesterError}</p>
+              <p className="text-[12px] font-medium text-[var(--red-strong)]">
+                {semesterError}
+              </p>
             )}
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setAddingSemester(false)}
-                className="rounded-xl px-3.5 py-2 text-[13px] font-medium text-[#6B7280]"
+                className="rounded-xl px-3.5 py-2 text-[13px] font-medium text-[var(--ink-secondary)]"
               >
                 Hủy
               </button>
               <button
                 type="button"
                 onClick={handleCreateSemester}
-                className="rounded-xl bg-[#18181B] px-4 py-2 text-[13px] font-semibold text-white active:scale-[0.98]"
+                className="rounded-xl bg-[var(--accent-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--accent-ink)] active:scale-[0.98]"
               >
                 Tạo học kỳ
               </button>
@@ -402,19 +492,19 @@ export function TranscriptTab({
 
         {/* EMPTY STATE */}
         {summary.semesters.length === 0 && !addingSemester && (
-          <div className="rounded-2xl border border-dashed border-[#D8DCE3] px-5 py-8 text-center">
-            <BookOpen className="mx-auto h-7 w-7 text-[#9CA3AF]" />
-            <p className="mt-2.5 text-[14px] font-semibold text-[#111315]">
+          <div className="rounded-2xl border border-dashed border-[var(--border-input)] px-5 py-8 text-center">
+            <BookOpen className="mx-auto h-7 w-7 text-[var(--ink-muted)]" />
+            <p className="mt-2.5 text-[14px] font-semibold text-[var(--ink)]">
               Chưa có học kỳ nào
             </p>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[#6B7280]">
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
               Thêm HK1 – HK3 để lưu điểm các môn đã học. App đã nạp sẵn 98 học phần
               ngành Vật lý kỹ thuật CTU và tự loại môn điều kiện (*).
             </p>
             <button
               type="button"
               onClick={() => setAddingSemester(true)}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#18181B] px-4 py-2 text-[13px] font-semibold text-white active:scale-[0.97]"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--accent-ink)] active:scale-[0.97]"
             >
               <Plus className="h-4 w-4" />
               <span>Thêm học kỳ đầu tiên</span>
@@ -425,13 +515,21 @@ export function TranscriptTab({
         {/* SEMESTER CARDS */}
         {summary.semesters.map((item) => {
           const sem = item.semester;
+          const visibleCourses = filterOnlyReviewed
+            ? sem.courses.filter((c) => Boolean(c.review?.trim() || c.lecturer?.trim()))
+            : sem.courses;
+
+          if (filterOnlyReviewed && visibleCourses.length === 0) {
+            return null;
+          }
+
           const isCollapsed = !!collapsedIds[sem.id];
           const isFormOpen = activeFormSemId === sem.id;
 
           return (
             <div
               key={sem.id}
-              className="rounded-2xl bg-[#F7F8FA] p-4 space-y-3"
+              className="rounded-2xl bg-[var(--surface-subtle)] p-4 space-y-3"
             >
               {/* Semester Header */}
               <div className="flex items-start justify-between gap-2">
@@ -441,19 +539,19 @@ export function TranscriptTab({
                   className="flex-1 text-left"
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[15px] font-bold text-[#111315] tabular-nums">
+                    <span className="text-[15px] font-bold text-[var(--ink)] tabular-nums">
                       {item.fullLabel}
                     </span>
                     <ChevronDown
-                      className={`h-4 w-4 text-[#6B7280] transition-transform duration-150 ${
+                      className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform duration-150 ${
                         isCollapsed ? '-rotate-90' : ''
                       }`}
                     />
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[#6B7280] tabular-nums">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--ink-secondary)] tabular-nums">
                     <span>
                       Tổng:{' '}
-                      <strong className="font-semibold text-[#374151]">
+                      <strong className="font-semibold text-[var(--ink-strong)]">
                         {item.totalCredits} TC
                       </strong>
                       {item.conditionalCredits > 0 && (
@@ -464,15 +562,19 @@ export function TranscriptTab({
                 </button>
 
                 <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                  <div className="rounded-xl bg-white px-2.5 py-1.5 text-right">
-                    <div className="text-[10.5px] text-[#6B7280]">GPA kỳ</div>
-                    <div className="text-[14px] font-bold text-[#15803D]">
+                  <div className="rounded-xl bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right">
+                    <div className="text-[10.5px] text-[var(--ink-secondary)]">
+                      GPA kỳ
+                    </div>
+                    <div className="text-[14px] font-bold text-[var(--green-ink)]">
                       {item.semesterGpa !== null ? item.semesterGpa.toFixed(2) : '—'}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-white px-2.5 py-1.5 text-right">
-                    <div className="text-[10.5px] text-[#6B7280]">Tích lũy</div>
-                    <div className="text-[14px] font-bold text-[#111315]">
+                  <div className="rounded-xl bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right">
+                    <div className="text-[10.5px] text-[var(--ink-secondary)]">
+                      Tích lũy
+                    </div>
+                    <div className="text-[14px] font-bold text-[var(--ink)]">
                       {item.cumulativeGpa !== null
                         ? item.cumulativeGpa.toFixed(2)
                         : '—'}
@@ -484,33 +586,46 @@ export function TranscriptTab({
               {/* Semester Body */}
               {!isCollapsed && (
                 <div className="space-y-2.5">
-                  {sem.courses.length > 0 && (
-                    <div className="divide-y divide-[#F3F4F6] overflow-hidden rounded-xl bg-white">
-                      {sem.courses.map((course) => {
+                  {visibleCourses.length > 0 && (
+                    <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl bg-[var(--surface-elevated)]">
+                      {visibleCourses.map((course) => {
                         const special = course.specialGrade;
                         const grade = special ? null : score10ToCtuGrade(course.score10);
+                        const hasReview = Boolean(
+                          course.review?.trim() || course.lecturer?.trim()
+                        );
                         return (
                           <div
                             key={course.id}
                             className="flex items-center justify-between gap-2 px-3 py-2.5"
                           >
-                            <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReviewTarget({
+                                  semId: sem.id,
+                                  semLabel: item.shortLabel,
+                                  course,
+                                })
+                              }
+                              className="min-w-0 flex-1 text-left"
+                            >
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 {course.code && (
-                                  <span className="rounded bg-[#F3F4F6] px-1.5 py-0.5 text-[10.5px] font-bold text-[#4B5563] tabular-nums">
+                                  <span className="rounded bg-[var(--surface-pill)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--ink-strong)] tabular-nums">
                                     {course.code}
                                   </span>
                                 )}
                                 {course.isConditional && (
-                                  <span className="rounded bg-[#FFFBEB] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
+                                  <span className="rounded bg-[var(--amber-bg)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--amber-ink)]">
                                     * Không tính GPA
                                   </span>
                                 )}
                               </div>
-                              <div className="mt-0.5 truncate text-[13.5px] font-semibold text-[#111315]">
+                              <div className="mt-0.5 truncate text-[13.5px] font-semibold text-[var(--ink)]">
                                 {course.name}
                               </div>
-                              <div className="mt-0.5 text-[12px] text-[#6B7280] tabular-nums">
+                              <div className="mt-0.5 truncate text-[12px] text-[var(--ink-secondary)] tabular-nums">
                                 {course.credits} TC ·{' '}
                                 {special === 'M' ? (
                                   <span>Miễn học phần</span>
@@ -521,30 +636,33 @@ export function TranscriptTab({
                                 ) : (
                                   <>
                                     Thang 10:{' '}
-                                    <strong className="font-semibold text-[#374151]">
+                                    <strong className="font-semibold text-[var(--ink-strong)]">
                                       {course.score10.toFixed(1)}
                                     </strong>
                                   </>
                                 )}
+                                {course.lecturer && (
+                                  <span> · GV: {course.lecturer}</span>
+                                )}
                               </div>
-                            </div>
+                            </button>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center gap-1 shrink-0">
                               <div className="text-right tabular-nums mr-1 min-w-[34px]">
                                 {special ? (
                                   <>
                                     <div
                                       className={`text-[14px] font-bold ${
                                         special === 'M'
-                                          ? 'text-[#0F766E]'
+                                          ? 'text-[var(--teal-ink)]'
                                           : special === 'I'
-                                            ? 'text-[#B45309]'
-                                            : 'text-[#6B7280]'
+                                            ? 'text-[var(--amber-ink)]'
+                                            : 'text-[var(--ink-secondary)]'
                                       }`}
                                     >
                                       {special}
                                     </div>
-                                    <div className="text-[10.5px] text-[#9CA3AF]">
+                                    <div className="text-[10.5px] text-[var(--ink-muted)]">
                                       {special === 'M'
                                         ? 'Miễn'
                                         : special === 'I'
@@ -558,15 +676,15 @@ export function TranscriptTab({
                                       <div
                                         className={`text-[14px] font-bold ${
                                           grade.letter === 'F'
-                                            ? 'text-[#DC2626]'
+                                            ? 'text-[var(--red-strong)]'
                                             : grade.gpa4 >= 3.5
-                                              ? 'text-[#15803D]'
-                                              : 'text-[#111315]'
+                                              ? 'text-[var(--green-ink)]'
+                                              : 'text-[var(--ink)]'
                                         }`}
                                       >
                                         {grade.letter}
                                       </div>
-                                      <div className="text-[11.5px] text-[#6B7280]">
+                                      <div className="text-[11.5px] text-[var(--ink-secondary)]">
                                         {grade.gpa4.toFixed(1)}
                                       </div>
                                     </>
@@ -576,9 +694,28 @@ export function TranscriptTab({
 
                               <button
                                 type="button"
+                                onClick={() =>
+                                  setReviewTarget({
+                                    semId: sem.id,
+                                    semLabel: item.shortLabel,
+                                    course,
+                                  })
+                                }
+                                aria-label="Đánh giá môn học"
+                                className={`relative flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
+                                  hasReview
+                                    ? 'text-[var(--green-ink)] bg-[var(--green-bg)]'
+                                    : 'text-[var(--ink-muted)] hover:bg-[var(--surface-pill)] hover:text-[var(--ink)]'
+                                }`}
+                              >
+                                <MessageSquareText className="h-3.5 w-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
                                 onClick={() => openEditCourse(sem.id, course)}
                                 aria-label="Sửa môn học"
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-[#F7F8FA] hover:text-[#111315]"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-pill)] hover:text-[var(--ink)]"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
@@ -586,7 +723,7 @@ export function TranscriptTab({
                                 type="button"
                                 onClick={() => handleDeleteCourse(sem.id, course.id)}
                                 aria-label="Xóa môn học"
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--red-bg)] hover:text-[var(--red-strong)]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -599,9 +736,9 @@ export function TranscriptTab({
 
                   {/* INLINE ADD / EDIT COURSE FORM */}
                   {isFormOpen ? (
-                    <div className="rounded-xl border border-[#E5E7EB] bg-white p-3.5 space-y-3">
+                    <div className="rounded-xl border border-[var(--border-input)] bg-[var(--surface)] p-3.5 space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-bold text-[#111315]">
+                        <span className="text-[13px] font-bold text-[var(--ink)]">
                           {draft.editingId ? 'Sửa môn học' : 'Thêm môn vào kỳ'}
                         </span>
                         <button
@@ -611,7 +748,7 @@ export function TranscriptTab({
                             setDraftError('');
                           }}
                           aria-label="Đóng form"
-                          className="text-[#9CA3AF] hover:text-[#111315]"
+                          className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -619,11 +756,11 @@ export function TranscriptTab({
 
                       {/* Searchable Course Name + Autocomplete */}
                       <div className="relative">
-                        <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                        <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                           Tên môn học (gõ để tìm trong CTĐT hoặc nhập tự do)
                         </label>
                         <div className="relative">
-                          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9CA3AF]" />
+                          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
                           <input
                             type="text"
                             value={draft.name}
@@ -635,12 +772,12 @@ export function TranscriptTab({
                               setDraftError('');
                             }}
                             placeholder="Vd: Điện từ học, TN261, Anh văn..."
-                            className="w-full rounded-xl bg-[#F7F8FA] py-2.5 pl-8 pr-3 text-[13.5px] font-medium text-[#111315] outline-none focus:ring-1 focus:ring-[#111315]"
+                            className="w-full rounded-xl bg-[var(--surface-subtle)] py-2.5 pl-8 pr-3 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
                           />
                         </div>
 
                         {searchFocused && suggestions.length > 0 && (
-                          <div className="mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white shadow-lg divide-y divide-[#F3F4F6]">
+                          <div className="mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-[var(--border-input)] bg-[var(--surface-elevated)] shadow-lg divide-y divide-[var(--border-subtle)]">
                             {suggestions.map((c, idx) => (
                               <button
                                 key={`${c.code}-${idx}`}
@@ -649,24 +786,24 @@ export function TranscriptTab({
                                   e.preventDefault();
                                   handlePickSuggestion(c);
                                 }}
-                                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[#F7F8FA] active:bg-[#ECEEF2]"
+                                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-pill)]"
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="text-[11px] font-bold text-[#4B5563] tabular-nums">
+                                    <span className="text-[11px] font-bold text-[var(--ink-strong)] tabular-nums">
                                       {c.code}
                                     </span>
                                     {c.isConditional && (
-                                      <span className="rounded bg-[#FFFBEB] px-1 py-0.2 text-[10px] font-semibold text-[#B45309]">
+                                      <span className="rounded bg-[var(--amber-bg)] px-1 text-[10px] font-semibold text-[var(--amber-ink)]">
                                         * ĐK
                                       </span>
                                     )}
                                   </div>
-                                  <div className="truncate text-[13px] font-medium text-[#111315]">
+                                  <div className="truncate text-[13px] font-medium text-[var(--ink)]">
                                     {c.name}
                                   </div>
                                 </div>
-                                <span className="shrink-0 text-[12px] font-semibold text-[#6B7280] tabular-nums">
+                                <span className="shrink-0 text-[12px] font-semibold text-[var(--ink-secondary)] tabular-nums">
                                   {c.credits} TC
                                 </span>
                               </button>
@@ -677,7 +814,7 @@ export function TranscriptTab({
 
                       {/* Grade Type Selector: Điểm số / M / I / W */}
                       <div>
-                        <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                        <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                           Loại điểm
                         </label>
                         <div className="grid grid-cols-4 gap-1.5">
@@ -696,8 +833,8 @@ export function TranscriptTab({
                                 }}
                                 className={`rounded-xl py-1.5 text-[12.5px] font-semibold transition-colors ${
                                   active
-                                    ? 'bg-[#18181B] text-white'
-                                    : 'bg-[#F7F8FA] text-[#4B5563]'
+                                    ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                                    : 'bg-[var(--surface-subtle)] text-[var(--ink-strong)]'
                                 }`}
                               >
                                 {opt.label}
@@ -706,7 +843,7 @@ export function TranscriptTab({
                           })}
                         </div>
                         {draft.gradeType !== 'score' && (
-                          <p className="mt-1.5 text-[11.5px] text-[#6B7280]">
+                          <p className="mt-1.5 text-[11.5px] text-[var(--ink-secondary)]">
                             {
                               GRADE_TYPE_OPTIONS.find((o) => o.id === draft.gradeType)
                                 ?.hint
@@ -724,7 +861,7 @@ export function TranscriptTab({
                         }`}
                       >
                         <div>
-                          <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                          <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                             Mã môn
                           </label>
                           <input
@@ -739,12 +876,12 @@ export function TranscriptTab({
                               }))
                             }
                             placeholder="TN261"
-                            className="w-full rounded-xl bg-[#F7F8FA] px-2.5 py-2 text-[13.5px] font-medium text-[#111315] uppercase outline-none focus:ring-1 focus:ring-[#111315]"
+                            className="w-full rounded-xl bg-[var(--surface-subtle)] px-2.5 py-2 text-[13.5px] font-medium text-[var(--ink)] uppercase placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
                           />
                         </div>
 
                         <div>
-                          <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                          <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                             Tín chỉ
                           </label>
                           <input
@@ -758,13 +895,13 @@ export function TranscriptTab({
                               }))
                             }
                             placeholder="3"
-                            className="w-full rounded-xl bg-[#F7F8FA] px-2 py-2 text-center text-[13.5px] font-semibold text-[#111315] tabular-nums outline-none focus:ring-1 focus:ring-[#111315]"
+                            className="w-full rounded-xl bg-[var(--surface-subtle)] px-2 py-2 text-center text-[13.5px] font-semibold text-[var(--ink)] tabular-nums outline-none focus:ring-1 focus:ring-[var(--ink)]"
                           />
                         </div>
 
                         {draft.gradeType === 'score' && (
                           <div>
-                            <label className="block text-[11.5px] font-medium text-[#6B7280] mb-1">
+                            <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
                               Điểm hệ 10
                             </label>
                             <input
@@ -779,7 +916,7 @@ export function TranscriptTab({
                                 setDraftError('');
                               }}
                               placeholder="8.5"
-                              className="w-full rounded-xl bg-[#F7F8FA] px-2 py-2 text-center text-[13.5px] font-bold text-[#111315] tabular-nums outline-none focus:ring-1 focus:ring-[#111315]"
+                              className="w-full rounded-xl bg-[var(--surface-subtle)] px-2 py-2 text-center text-[13.5px] font-bold text-[var(--ink)] tabular-nums placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
                             />
                           </div>
                         )}
@@ -787,7 +924,7 @@ export function TranscriptTab({
 
                       {/* Live conversion preview & conditional toggle */}
                       <div className="flex items-center justify-between gap-2">
-                        <label className="inline-flex items-center gap-2 text-[12px] text-[#4B5563] cursor-pointer select-none">
+                        <label className="inline-flex items-center gap-2 text-[12px] text-[var(--ink-strong)] cursor-pointer select-none">
                           <input
                             type="checkbox"
                             checked={draft.isConditional}
@@ -797,20 +934,20 @@ export function TranscriptTab({
                                 isConditional: e.target.checked,
                               }))
                             }
-                            className="h-4 w-4 rounded accent-[#111315]"
+                            className="h-4 w-4 rounded accent-[var(--accent-bg)]"
                           />
                           <span>Môn điều kiện (*) không tính GPA</span>
                         </label>
 
                         {draft.gradeType === 'score' && previewGrade && (
-                          <span className="rounded-lg bg-[#F0FDF4] px-2 py-0.5 text-[12px] font-bold text-[#15803D] tabular-nums shrink-0">
+                          <span className="rounded-lg bg-[var(--green-bg)] px-2 py-0.5 text-[12px] font-bold text-[var(--green-ink)] tabular-nums shrink-0">
                             {previewGrade.letter} · {previewGrade.gpa4.toFixed(1)}
                           </span>
                         )}
                       </div>
 
                       {draftError && (
-                        <p className="text-[12px] font-medium text-[#DC2626]">
+                        <p className="text-[12px] font-medium text-[var(--red-strong)]">
                           {draftError}
                         </p>
                       )}
@@ -819,38 +956,40 @@ export function TranscriptTab({
                         <button
                           type="button"
                           onClick={() => setActiveFormSemId(null)}
-                          className="rounded-xl px-3 py-2 text-[12.5px] font-medium text-[#6B7280]"
+                          className="rounded-xl px-3 py-2 text-[12.5px] font-medium text-[var(--ink-secondary)]"
                         >
                           Đóng
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveCourse(sem.id)}
-                          className="rounded-xl bg-[#18181B] px-4 py-2 text-[12.5px] font-semibold text-white active:scale-[0.98]"
+                          className="rounded-xl bg-[var(--accent-bg)] px-4 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.98]"
                         >
                           {draft.editingId ? 'Lưu thay đổi' : 'Lưu môn học'}
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-between pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => openAddCourse(sem.id)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-[12.5px] font-semibold text-[#111315] border border-[#E5E7EB] active:scale-[0.98]"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Thêm môn học</span>
-                      </button>
+                    !filterOnlyReviewed && (
+                      <div className="flex items-center justify-between pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openAddCourse(sem.id)}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 text-[12.5px] font-semibold text-[var(--ink)] border border-[var(--border-input)] active:scale-[0.98]"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Thêm môn học</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSemester(sem.id)}
-                        className="text-[12px] font-medium text-[#9CA3AF] hover:text-[#DC2626] px-2 py-1"
-                      >
-                        Xóa kỳ
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSemester(sem.id)}
+                          className="text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--red-strong)] px-2 py-1"
+                        >
+                          Xóa kỳ
+                        </button>
+                      </div>
+                    )
                   )}
                 </div>
               )}
@@ -858,6 +997,14 @@ export function TranscriptTab({
           );
         })}
       </section>
+
+      {/* Course Review Sheet */}
+      <CourseReviewSheet
+        course={reviewTarget?.course ?? null}
+        semesterLabel={reviewTarget?.semLabel ?? ''}
+        onClose={() => setReviewTarget(null)}
+        onSave={handleSaveReview}
+      />
     </div>
   );
 }
