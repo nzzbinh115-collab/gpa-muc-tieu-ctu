@@ -13,6 +13,7 @@ import {
   type RetakeCourse,
   type SemesterRecord,
 } from './lib/ctuGpa';
+import type { AppBackupData } from './lib/backup';
 import { VLKT_PROGRAM_GPA_CREDITS } from './data/vlktCurriculum';
 
 type ActiveTab = 'plan' | 'transcript' | 'component';
@@ -67,6 +68,28 @@ export default function App() {
     setCurrentGpaStr(gpa.toFixed(2));
     setEarnedCreditsStr(String(gpaCredits));
     setActiveTab('plan');
+  };
+
+  const handleRestoreBackup = (data: AppBackupData) => {
+    setCurrentGpaStr(data.currentGpaStr);
+    setEarnedCreditsStr(data.earnedCreditsStr);
+    setTotalCreditsStr(data.totalCreditsStr);
+    setTargetGpaStr(data.targetGpaStr);
+    setCreditsPerCourse(data.creditsPerCourse);
+    setRetakes(data.retakes);
+    setSemesters(data.semesters);
+    setComponents(data.components);
+  };
+
+  const backupData: AppBackupData = {
+    currentGpaStr,
+    earnedCreditsStr,
+    totalCreditsStr,
+    targetGpaStr,
+    creditsPerCourse,
+    retakes,
+    semesters,
+    components,
   };
 
   return (
@@ -161,6 +184,8 @@ export default function App() {
           onClose={() => setHelpOpen(false)}
           creditsPerCourse={creditsPerCourse}
           onChangeCreditsPerCourse={setCreditsPerCourse}
+          backupData={backupData}
+          onRestoreBackup={handleRestoreBackup}
         />
       </div>
     </div>

@@ -41,11 +41,11 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build Debug APK (fixed keystore)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug -PVERSION_CODE=${{ github.run_number }} -PVERSION_NAME=1.0.${{ github.run_number }}
 
       - name: Rename APK for easy download
         run: |
