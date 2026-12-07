@@ -1,2 +1,2 @@
-- Chỉnh luật tính GPA học kỳ chuẩn cổng ĐH Cần Thơ: chỉ loại Giáo dục thể chất (TC...) và Quốc phòng (QP...), vẫn tính Năng lực số (CT003, CT004) và Ngoại ngữ có điểm số vào GPA học kỳ (GPA tích lũy vẫn loại toàn bộ môn *).
-- Nới lề trái/phải biểu đồ GPA để nhãn học kỳ và giá trị không bị cắt hoặc đè trục trên màn hình điện thoại.
+- Cập nhật trực tiếp ngay trong app (In-App Update): tải .apk vào bộ nhớ đệm kèm thanh tiến độ %, tự mở trình cài đặt Android mà không mở trình duyệt ngoài.
+- Tự động dọn sạch file .apk tạm trong bộ nhớ đệm sau khi cài xong — không để lại file .apk thừa trong thư mục Download.

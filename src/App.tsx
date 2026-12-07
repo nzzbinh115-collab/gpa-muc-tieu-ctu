@@ -19,6 +19,7 @@ import {
   checkForAppUpdate,
   type ReleaseInfo,
 } from './lib/updater';
+import { cleanupCachedUpdateApks } from './lib/nativeUpdater';
 import { VLKT_PROGRAM_GPA_CREDITS } from './data/vlktCurriculum';
 
 type ActiveTab = 'plan' | 'transcript' | 'component';
@@ -80,6 +81,8 @@ export default function App() {
   );
 
   useEffect(() => {
+    // Dọn sạch file .apk tạm còn sót lại trong cache sau lần cập nhật trước
+    void cleanupCachedUpdateApks();
     // Tự kiểm tra bản cập nhật mới 1 lần khi mở app (chỉ chạy khi có mạng, không ảnh hưởng offline)
     void runUpdateCheck(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
