@@ -17,20 +17,27 @@ android {
         }
     }
     signingConfigs {
-        ctuFixed {
-            storeFile file('ctu-gpa.p12')
-            storeType 'PKCS12'
-            storePassword 'ctugpaplanner'
-            keyAlias 'ctugpa'
-            keyPassword 'ctugpaplanner'
+        ctuRelease {
+            def ksPath = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (ksPath) {
+                storeFile file(ksPath)
+                storeType 'PKCS12'
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
         }
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.ctuFixed
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.ctuRelease
+            }
         }
         release {
-            signingConfig signingConfigs.ctuFixed
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.ctuRelease
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

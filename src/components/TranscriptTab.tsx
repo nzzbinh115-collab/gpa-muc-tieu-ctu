@@ -105,7 +105,7 @@ export function TranscriptTab({
   const [newTerm, setNewTerm] = useState<1 | 2 | 3>(1);
   const [semesterError, setSemesterError] = useState('');
 
-  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [activeFormSemId, setActiveFormSemId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CourseDraft>(EMPTY_DRAFT);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -119,6 +119,31 @@ export function TranscriptTab({
   } | null>(null);
 
   const summary = useMemo(() => calculateTranscriptSummary(semesters), [semesters]);
+
+  // Hiển thị học kỳ mới nhất lên đầu danh sách (biểu đồ bên trên vẫn chạy xuôi từ cũ -> mới)
+  const displaySemesters = useMemo(
+    () => [...summary.semesters].reverse(),
+    [summary.semesters]
+  );
+
+  const isSemesterExpanded = (semId: string, displayIdx: number) => {
+    if (filterOnlyReviewed) return true;
+    if (semId in expandedIds) return expandedIds[semId];
+    return displayIdx === 0; // Mặc định chỉ mở kỳ mới nhất, kỳ cũ thu gọn
+  };
+
+  const allExpanded =
+    displaySemesters.length > 0 &&
+    displaySemesters.every((s, idx) => isSemesterExpanded(s.semester.id, idx));
+
+  const handleToggleAll = () => {
+    const nextVal = !allExpanded;
+    const nextMap: Record<string, boolean> = {};
+    for (const s of displaySemesters) {
+      nextMap[s.semester.id] = nextVal;
+    }
+    setExpandedIds(nextMap);
+  };
 
   const reviewedCount = useMemo(
     () =>
@@ -157,6 +182,7 @@ export function TranscriptTab({
       courses: [],
     };
     setSemesters([...semesters, newSem]);
+    setExpandedIds((prev) => ({ ...prev, [newSem.id]: true }));
     setAddingSemester(false);
     setSemesterError('');
     setActiveFormSemId(newSem.id);
@@ -170,19 +196,20 @@ export function TranscriptTab({
     }
   };
 
-  const toggleCollapse = (semId: string) => {
-    setCollapsedIds((prev) => ({ ...prev, [semId]: !prev[semId] }));
+  const toggleExpand = (semId: string, displayIdx: number) => {
+    const current = isSemesterExpanded(semId, displayIdx);
+    setExpandedIds((prev) => ({ ...prev, [semId]: !current }));
   };
 
   const openAddCourse = (semId: string) => {
-    setCollapsedIds((prev) => ({ ...prev, [semId]: false }));
+    setExpandedIds((prev) => ({ ...prev, [semId]: true }));
     setActiveFormSemId(semId);
     setDraft(EMPTY_DRAFT);
     setDraftError('');
   };
 
   const openEditCourse = (semId: string, course: CourseRecord) => {
-    setCollapsedIds((prev) => ({ ...prev, [semId]: false }));
+    setExpandedIds((prev) => ({ ...prev, [semId]: true }));
     setActiveFormSemId(semId);
     setDraft({
       editingId: course.id,
@@ -374,17 +401,28 @@ export function TranscriptTab({
           <h2 className="text-[15px] font-bold text-[var(--ink)]">
             Danh sách học kỳ ({summary.semesters.length})
           </h2>
-          <button
-            type="button"
-            onClick={() => {
-              setAddingSemester((prev) => !prev);
-              setSemesterError('');
-            }}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-pill)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-pill-hover)] active:scale-[0.97] transition-all"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Thêm học kỳ</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            {displaySemesters.length >= 2 && !filterOnlyReviewed && (
+              <button
+                type="button"
+                onClick={handleToggleAll}
+                className="rounded-full px-2.5 py-1.5 text-[12px] font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-pill)] transition-colors"
+              >
+                {allExpanded ? 'Thu gọn hết' : 'Mở hết'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setAddingSemester((prev) => !prev);
+                setSemesterError('');
+              }}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-pill)] px-3 py-1.5 text-[12.5px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-pill-hover)] active:scale-[0.97] transition-all"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Thêm học kỳ</span>
+            </button>
+          </div>
         </div>
 
         {/* Review filter bar (shown when at least 1 review exists) */}
@@ -512,8 +550,8 @@ export function TranscriptTab({
           </div>
         )}
 
-        {/* SEMESTER CARDS */}
-        {summary.semesters.map((item) => {
+        {/* SEMESTER CARDS (newest first, older collapsed by default) */}
+        {displaySemesters.map((item, displayIdx) => {
           const sem = item.semester;
           const visibleCourses = filterOnlyReviewed
             ? sem.courses.filter((c) => Boolean(c.review?.trim() || c.lecturer?.trim()))
@@ -523,58 +561,61 @@ export function TranscriptTab({
             return null;
           }
 
-          const isCollapsed = !!collapsedIds[sem.id];
+          const isExpanded = isSemesterExpanded(sem.id, displayIdx);
           const isFormOpen = activeFormSemId === sem.id;
 
           return (
             <div
               key={sem.id}
-              className="rounded-2xl bg-[var(--surface-subtle)] p-4 space-y-3"
+              className="rounded-2xl bg-[var(--surface-subtle)] p-3.5 space-y-3"
             >
               {/* Semester Header */}
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => toggleCollapse(sem.id)}
-                  className="flex-1 text-left"
+                  onClick={() => toggleExpand(sem.id, displayIdx)}
+                  aria-expanded={isExpanded}
+                  className="flex-1 text-left min-w-0 py-0.5"
                 >
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[15px] font-bold text-[var(--ink)] tabular-nums">
-                      {item.fullLabel}
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--ink-secondary)]">
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                          isExpanded ? '' : '-rotate-90'
+                        }`}
+                      />
                     </span>
-                    <ChevronDown
-                      className={`h-4 w-4 text-[var(--ink-secondary)] transition-transform duration-150 ${
-                        isCollapsed ? '-rotate-90' : ''
-                      }`}
-                    />
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--ink-secondary)] tabular-nums">
-                    <span>
-                      Tổng:{' '}
-                      <strong className="font-semibold text-[var(--ink-strong)]">
-                        {item.totalCredits} TC
-                      </strong>
-                      {item.conditionalCredits > 0 && (
-                        <span> ({item.gpaCredits} TC tính GPA)</span>
-                      )}
-                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[14.5px] font-bold text-[var(--ink)] tabular-nums truncate">
+                        {item.fullLabel}
+                      </div>
+                      <div className="text-[11.5px] text-[var(--ink-secondary)] tabular-nums truncate">
+                        <strong className="font-semibold text-[var(--ink-strong)]">
+                          {item.totalCredits} TC
+                        </strong>
+                        {item.conditionalCredits > 0 && (
+                          <span> ({item.gpaCredits} GPA)</span>
+                        )}
+                        <span> · {sem.courses.length} môn</span>
+                      </div>
+                    </div>
                   </div>
                 </button>
 
                 <div className="flex items-center gap-1.5 shrink-0 tabular-nums">
-                  <div className="rounded-xl bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right">
-                    <div className="text-[10.5px] text-[var(--ink-secondary)]">
+                  <div className="rounded-xl bg-[var(--surface-elevated)] px-2.5 py-1 text-right">
+                    <div className="text-[10px] text-[var(--ink-secondary)]">
                       GPA kỳ
                     </div>
-                    <div className="text-[14px] font-bold text-[var(--green-ink)]">
+                    <div className="text-[13.5px] font-bold text-[var(--green-ink)]">
                       {item.semesterGpa !== null ? item.semesterGpa.toFixed(2) : '—'}
                     </div>
                   </div>
-                  <div className="rounded-xl bg-[var(--surface-elevated)] px-2.5 py-1.5 text-right">
-                    <div className="text-[10.5px] text-[var(--ink-secondary)]">
+                  <div className="rounded-xl bg-[var(--surface-elevated)] px-2.5 py-1 text-right">
+                    <div className="text-[10px] text-[var(--ink-secondary)]">
                       Tích lũy
                     </div>
-                    <div className="text-[14px] font-bold text-[var(--ink)]">
+                    <div className="text-[13.5px] font-bold text-[var(--ink)]">
                       {item.cumulativeGpa !== null
                         ? item.cumulativeGpa.toFixed(2)
                         : '—'}
@@ -584,7 +625,7 @@ export function TranscriptTab({
               </div>
 
               {/* Semester Body */}
-              {!isCollapsed && (
+              {isExpanded && (
                 <div className="space-y-2.5">
                   {visibleCourses.length > 0 && (
                     <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl bg-[var(--surface-elevated)]">
