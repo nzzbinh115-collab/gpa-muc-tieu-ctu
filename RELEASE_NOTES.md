@@ -1,5 +1,2 @@
-- Học kỳ mới nhất tự đưa lên đầu danh sách, các kỳ cũ mặc định thu gọn thành thanh gọn gàng (kèm nút Mở hết / Thu gọn hết).
-- Tự động kiểm tra bản cập nhật mới khi mở app, hiện tóm tắt tính năng mới và tải trực tiếp file .apk 1 chạm từ GitHub Releases.
-- Chuyển khóa ký APK sang GitHub Secrets an toàn — từ bản này về sau cài đè trực tiếp không mất dữ liệu.
-- Chế độ tối (Night Mode) tương phản cao cho cả giao diện lẫn biểu đồ GPA.
-- Lưu đánh giá môn học (kèm tên giảng viên, bài viết dài và nút Sao chép 1 chạm).
+- Chỉnh luật tính GPA học kỳ chuẩn cổng ĐH Cần Thơ: chỉ loại Giáo dục thể chất (TC...) và Quốc phòng (QP...), vẫn tính Năng lực số (CT003, CT004) và Ngoại ngữ có điểm số vào GPA học kỳ (GPA tích lũy vẫn loại toàn bộ môn *).
+- Nới lề trái/phải biểu đồ GPA để nhãn học kỳ và giá trị không bị cắt hoặc đè trục trên màn hình điện thoại.

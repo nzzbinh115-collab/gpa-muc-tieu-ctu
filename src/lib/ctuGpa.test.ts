@@ -223,6 +223,34 @@ describe('Semester Transcript & Cumulative GPA (CTU)', () => {
     expect(summary.overallGpaCredits).toBe(3);
     expect(summary.overallTotalCredits).toBe(7); // includes 4 TC from M
   });
+
+  it('matches CTU portal HK2 2025-2026: includes CT003/CT004 in semester GPA (3.81) while excluding them from cumulative GPA (3.75)', () => {
+    const summary = calculateTranscriptSummary([
+      {
+        id: 'hk2',
+        academicYear: '2025-2026',
+        term: 2,
+        courses: [
+          { id: '1', code: 'CT003', name: 'Năng lực số ứng dụng (*)', credits: 1, score10: 9.0, isConditional: true },
+          { id: '2', code: 'CT004', name: 'Thực hành Năng lực số ứng dụng (*)', credits: 2, score10: 9.0, isConditional: true },
+          { id: '3', code: 'KN002E', name: 'Đổi mới sáng tạo và khởi nghiệp', credits: 2, score10: 9.0, isConditional: false },
+          { id: '4', code: 'ML014', name: 'Triết học Mác - Lênin', credits: 3, score10: 8.0, isConditional: false },
+          { id: '5', code: 'TC025', name: 'Cờ vua 1 (*)', credits: 1, score10: 9.2, isConditional: true },
+          { id: '6', code: 'TN013', name: 'Đại số tuyến tính', credits: 2, score10: 8.3, isConditional: false },
+          { id: '7', code: 'TN259', name: 'Nhiệt học', credits: 2, score10: 9.8, isConditional: false },
+          { id: '8', code: 'TN260', name: 'TT. Nhiệt học', credits: 1, score10: 9.5, isConditional: false },
+        ],
+      },
+    ]);
+
+    const hk2 = summary.semesters[0];
+    // Semester GPA includes CT003 (1) + CT004 (2), excludes TC025 (1): 49.5 / 13 = 3.8077 -> 3.81
+    expect(hk2.semesterGpa).toBeCloseTo(3.8077, 3);
+    // Cumulative GPA excludes all (*): 37.5 / 10 = 3.75
+    expect(hk2.cumulativeGpa).toBeCloseTo(3.75, 5);
+    expect(hk2.totalCredits).toBe(14);
+    expect(hk2.gpaCredits).toBe(10);
+  });
 });
 
 describe('VLKT Curriculum Catalog & Search', () => {

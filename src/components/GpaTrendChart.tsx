@@ -13,16 +13,16 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
     return null;
   }
 
-  const height = 176;
+  const height = 178;
   const padTop = 24;
   const padBottom = 30;
-  const padLeft = 30;
-  const padRight = 22;
+  const padLeft = 42;
+  const padRight = 40;
   const plotHeight = height - padTop - padBottom;
 
-  const stepX = points.length <= 4 ? 76 : 64;
+  const stepX = points.length <= 4 ? 82 : 68;
   const width = Math.max(
-    310,
+    320,
     padLeft + padRight + Math.max(1, points.length - 1) * stepX
   );
 
@@ -98,7 +98,7 @@ export function GpaTrendChart({ semesters }: GpaTrendChartProps) {
                   strokeWidth="1"
                 />
                 <text
-                  x={padLeft - 8}
+                  x={padLeft - 14}
                   y={y + 3.5}
                   textAnchor="end"
                   fill="var(--chart-axis)"

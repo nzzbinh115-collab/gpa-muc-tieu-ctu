@@ -628,8 +628,24 @@ export function sortSemestersChronologically(
 }
 
 /**
+ * Theo Quy chế học vụ ĐH Cần Thơ:
+ * - ĐTB tích lũy (ĐTBCTL): loại TOÀN BỘ học phần điều kiện (*).
+ * - ĐTB học kỳ (ĐTBCHK): chỉ loại Giáo dục thể chất (TC...) và Quốc phòng - An ninh (QP...);
+ *   các môn điều kiện có điểm số khác như Năng lực số (CT003, CT004), Ngoại ngữ vẫn tính vào ĐTB học kỳ.
+ */
+export function isExcludedFromSemesterGpa(course: CourseRecord): boolean {
+  if (course.specialGrade) return true;
+  if (!course.isConditional) return false;
+  const code = course.code.trim().toUpperCase();
+  if (code.startsWith('TC') || code.startsWith('QP')) return true;
+  const lower = course.name.toLowerCase();
+  if (lower.includes('thể chất') || lower.includes('quốc phòng')) return true;
+  return false;
+}
+
+/**
  * Tính GPA từng học kỳ & GPA tích lũy dồn qua các kỳ (chuẩn CTU):
- * - Loại các học phần điều kiện (*) khỏi phép tính GPA
+ * - ĐTB tích lũy loại toàn bộ học phần điều kiện (*); ĐTB học kỳ chỉ loại Thể chất (TC) & Quốc phòng (QP).
  * - Nếu cùng mã môn học lại/cải thiện ở kỳ sau: GPA từng kỳ tính theo điểm kỳ đó;
  *   GPA tích lũy lấy điểm cao nhất và không cộng trùng tín chỉ.
  * - Tín chỉ tích lũy chỉ tính học phần đạt từ D trở lên (Điều 22.3 CTU).
@@ -650,6 +666,7 @@ export function calculateTranscriptSummary(
     let totalCredits = 0;
     let gpaCredits = 0;
     let conditionalCredits = 0;
+    let semGpaCredits = 0;
     let semQualityPoints = 0;
 
     for (const course of sem.courses) {
@@ -677,6 +694,12 @@ export function calculateTranscriptSummary(
       const grade = score10ToCtuGrade(course.score10);
       totalCredits += credits;
 
+      // ĐTB học kỳ (CTU): tính mọi môn có điểm số trừ Thể chất (TC) và Quốc phòng (QP)
+      if (!isExcludedFromSemesterGpa(course)) {
+        semGpaCredits += credits;
+        semQualityPoints += credits * grade.gpa4;
+      }
+
       if (course.isConditional) {
         conditionalCredits += credits;
         if (grade.accumulated) {
@@ -684,7 +707,6 @@ export function calculateTranscriptSummary(
         }
       } else {
         gpaCredits += credits;
-        semQualityPoints += credits * grade.gpa4;
 
         if (grade.accumulated) {
           const existing = bestGpaCourses.get(dedupKey);
@@ -695,7 +717,7 @@ export function calculateTranscriptSummary(
       }
     }
 
-    const semesterGpa = gpaCredits > 0 ? semQualityPoints / gpaCredits : null;
+    const semesterGpa = semGpaCredits > 0 ? semQualityPoints / semGpaCredits : null;
 
     let cumGpaCredits = 0;
     let cumQualityPoints = 0;
