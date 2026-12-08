@@ -35,6 +35,7 @@ export function TimetableEditSheet({
   onDelete,
 }: TimetableEditSheetProps) {
   const [name, setName] = useState('');
+  const [shortName, setShortName] = useState('');
   const [code, setCode] = useState('');
   const [dayOfWeek, setDayOfWeek] = useState<2 | 3 | 4 | 5 | 6 | 7 | 8>(2);
   const [startPeriod, setStartPeriod] = useState(1);
@@ -50,6 +51,7 @@ export function TimetableEditSheet({
     if (!open) return;
     if (editingSession) {
       setName(editingSession.name);
+      setShortName(editingSession.shortName ?? '');
       setCode(editingSession.code);
       setDayOfWeek(editingSession.dayOfWeek);
       setStartPeriod(editingSession.startPeriod);
@@ -60,6 +62,7 @@ export function TimetableEditSheet({
       setColor(editingSession.color);
     } else {
       setName('');
+      setShortName('');
       setCode('');
       setDayOfWeek(initialDay);
       setStartPeriod(initialPeriod);
@@ -128,6 +131,7 @@ export function TimetableEditSheet({
       id: editingSession?.id ?? `tkb-${Date.now()}`,
       code: code.trim().toUpperCase(),
       name: name.trim(),
+      ...(shortName.trim() ? { shortName: shortName.trim() } : {}),
       dayOfWeek,
       startPeriod,
       periodCount: safePeriodCount,
@@ -224,6 +228,20 @@ export function TimetableEditSheet({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Optional Short Display Name */}
+          <div>
+            <label className="block text-[11.5px] font-medium text-[var(--ink-secondary)] mb-1">
+              Tên ngắn hiển thị trên lưới (tùy chọn)
+            </label>
+            <input
+              type="text"
+              value={shortName}
+              onChange={(e) => setShortName(e.target.value)}
+              placeholder="Để trống sẽ hiện tên đầy đủ (vd: LS Đảng)"
+              className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
+            />
           </div>
 
           {/* Code & Room */}

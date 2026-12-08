@@ -584,13 +584,15 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
                     <div
                       className={`font-bold leading-[1.2] break-words ${
                         session.periodCount === 1
-                          ? 'text-[10px] line-clamp-1'
+                          ? 'text-[9.5px] line-clamp-2'
                           : session.periodCount === 2
-                            ? 'text-[10.5px] line-clamp-2'
-                            : 'text-[11px] line-clamp-3'
+                            ? 'text-[10px] line-clamp-4'
+                            : session.periodCount === 3
+                              ? 'text-[10.5px] line-clamp-6'
+                              : 'text-[11px]'
                       }`}
                     >
-                      {session.name}
+                      {session.shortName?.trim() || session.name}
                     </div>
                   </div>
 

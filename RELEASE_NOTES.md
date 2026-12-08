@@ -1,2 +1,3 @@
-- Sửa triệt để thao tác kéo thả buổi học trên màn hình cảm ứng Android: chặn trình duyệt cuộn ngang khi đang kéo, thêm thẻ nổi bám theo ngón tay và giữ nguyên số tiết khi kéo sang Thứ/buổi khác (vd Thứ 6 → Chiều Thứ 2 vẫn giữ đủ 3 tiết).
-- Hiển thị ngày dương lịch dưới từng cột Thứ (T2–T7/CN) kèm thanh chuyển tuần (Tuần trước / Tuần này / Tuần sau).
+- Sửa lỗi trình cài đặt Android hiển thị nhầm phiên bản cũ khi cập nhật trong app (dùng tên file tạm theo timestamp để tránh cache URI).
+- Giữ luôn nút "Kiểm tra cập nhật" ở cuối Cài đặt (?) kèm chế độ không lưu đệm (no-store) để bấm kiểm tra lại bất kỳ lúc nào.
+- Tối ưu hiển thị tên môn dài trên lưới TKB: tự tăng số dòng hiển thị theo số tiết (tối đa 6 dòng cho buổi 3 tiết) và thêm ô "Tên ngắn hiển thị trên lưới" (tùy chọn).

@@ -24,23 +24,26 @@ public class AppUpdaterPlugin extends Plugin {
     private static final String ALLOWED_URL_PREFIX =
         "https://github.com/nzzbinh115-collab/gpa-muc-tieu-ctu/";
     private static final String UPDATES_DIR = "updates";
-    private static final String TEMP_APK_NAME = "ctu-gpa-update.apk";
+
+    private void deleteOldApks(File updatesDir) {
+        if (updatesDir.exists() && updatesDir.isDirectory()) {
+            File[] files = updatesDir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && f.getName().endsWith(".apk")) {
+                        //noinspection ResultOfMethodCallIgnored
+                        f.delete();
+                    }
+                }
+            }
+        }
+    }
 
     @PluginMethod
     public void cleanupCachedApks(PluginCall call) {
         try {
             File dir = new File(getContext().getCacheDir(), UPDATES_DIR);
-            if (dir.exists() && dir.isDirectory()) {
-                File[] files = dir.listFiles();
-                if (files != null) {
-                    for (File f : files) {
-                        if (f.isFile() && f.getName().endsWith(".apk")) {
-                            //noinspection ResultOfMethodCallIgnored
-                            f.delete();
-                        }
-                    }
-                }
-            }
+            deleteOldApks(dir);
             JSObject ret = new JSObject();
             ret.put("cleaned", true);
             call.resolve(ret);
@@ -87,11 +90,12 @@ public class AppUpdaterPlugin extends Plugin {
                     updatesDir.mkdirs();
                 }
 
-                targetFile = new File(updatesDir, TEMP_APK_NAME);
-                if (targetFile.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    targetFile.delete();
-                }
+                // Xóa file .apk cũ và đặt tên file mới có timestamp để trình cài đặt Android không dính cache URI cũ
+                deleteOldApks(updatesDir);
+                targetFile = new File(
+                    updatesDir,
+                    "ctu-gpa-update-" + System.currentTimeMillis() + ".apk"
+                );
 
                 conn = openConnectionWithRedirects(apkUrl, 5);
                 int responseCode = conn.getResponseCode();

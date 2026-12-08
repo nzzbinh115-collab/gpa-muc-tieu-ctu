@@ -133,6 +133,7 @@ export async function checkForAppUpdate(
 
   try {
     const res = await fetch(RELEASES_API_URL, {
+      cache: 'no-store',
       headers: { Accept: 'application/vnd.github+json' },
       signal: controller.signal,
     });

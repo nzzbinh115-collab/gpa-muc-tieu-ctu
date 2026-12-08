@@ -12,6 +12,7 @@ export interface TimetableSession {
   id: string;
   code: string;
   name: string;
+  shortName?: string; // Tên viết tắt tùy chọn để hiển thị gọn trên lưới TKB
   dayOfWeek: 2 | 3 | 4 | 5 | 6 | 7 | 8; // 2=T2 ... 7=T7, 8=CN
   startPeriod: number; // 1..10
   periodCount: number; // 1..(11 - startPeriod)

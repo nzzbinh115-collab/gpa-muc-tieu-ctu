@@ -377,42 +377,29 @@ export function HelpSheet({
             )}
           </div>
 
-          {availableUpdate ? (
-            <button
-              type="button"
-              onClick={() => {
+          <button
+            type="button"
+            disabled={checkingUpdate}
+            onClick={async () => {
+              setCheckingUpdate(true);
+              setUpdateHint(null);
+              const status = await onCheckUpdate();
+              setCheckingUpdate(false);
+              if (status === 'update_available') {
                 onClose();
-                onOpenUpdateModal();
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--green-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--green-ink)] tabular-nums active:scale-[0.97]"
-            >
-              <span>Có bản v{availableUpdate.version}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={checkingUpdate}
-              onClick={async () => {
-                setCheckingUpdate(true);
-                setUpdateHint(null);
-                const status = await onCheckUpdate();
-                setCheckingUpdate(false);
-                if (status === 'update_available') {
-                  onClose();
-                } else if (status === 'up_to_date') {
-                  setUpdateHint('Bạn đang dùng bản mới nhất.');
-                } else {
-                  setUpdateHint('Không kiểm tra được (kiểm tra kết nối mạng).');
-                }
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-pill)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] disabled:opacity-60 active:scale-[0.97]"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
-              />
-              <span>{checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra cập nhật'}</span>
-            </button>
-          )}
+              } else if (status === 'up_to_date') {
+                setUpdateHint('Bạn đang dùng bản mới nhất.');
+              } else {
+                setUpdateHint('Không kiểm tra được (kiểm tra kết nối mạng).');
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-pill)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] disabled:opacity-60 active:scale-[0.97]"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+            />
+            <span>{checkingUpdate ? 'Đang kiểm tra...' : 'Kiểm tra cập nhật'}</span>
+          </button>
         </div>
       </div>
     </div>
