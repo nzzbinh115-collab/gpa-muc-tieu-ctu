@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   compareVersions,
   extractReleaseNotes,
+  getLocalDateKey,
   parseGitHubRelease,
+  shouldAutoCheckToday,
+  shouldShowUpdateModalToday,
 } from './updater';
 
 describe('App Update Checker', () => {
@@ -45,5 +48,18 @@ describe('App Update Checker', () => {
     expect(parsed?.version).toBe('1.0.8');
     expect(parsed?.apkUrl).toContain('GPA-Muc-Tieu-CTU-v1.0.8.apk');
     expect(parsed?.notes).toHaveLength(2);
+  });
+
+  it('throttles auto-check to once per day and snoozes modal until next day', () => {
+    const today = getLocalDateKey(new Date(2026, 11, 8));
+    const yesterday = getLocalDateKey(new Date(2026, 11, 7));
+
+    expect(shouldAutoCheckToday('', today)).toBe(true);
+    expect(shouldAutoCheckToday(yesterday, today)).toBe(true);
+    expect(shouldAutoCheckToday(today, today)).toBe(false);
+
+    expect(shouldShowUpdateModalToday('', today)).toBe(true);
+    expect(shouldShowUpdateModalToday(yesterday, today)).toBe(true);
+    expect(shouldShowUpdateModalToday(today, today)).toBe(false);
   });
 });

@@ -169,6 +169,30 @@ export function HelpSheet({
           </button>
         </div>
 
+        {/* Highlighted Update Banner when a new version is available */}
+        {availableUpdate && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenUpdateModal();
+            }}
+            className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl bg-[var(--green-bg)] px-3.5 py-3 text-left active:scale-[0.99] transition-transform"
+          >
+            <div>
+              <div className="text-[13px] font-bold text-[var(--green-ink)]">
+                Có bản cập nhật mới v{availableUpdate.version}
+              </div>
+              <div className="text-[11.5px] text-[var(--green-ink)] opacity-85 mt-0.5">
+                Chạm để xem tóm tắt thay đổi và cập nhật ngay
+              </div>
+            </div>
+            <span className="shrink-0 rounded-full bg-[var(--green-ink)] px-2.5 py-1 text-[11.5px] font-bold text-[var(--surface)]">
+              Xem
+            </span>
+          </button>
+        )}
+
         {/* Theme Mode */}
         <div className="mt-4 rounded-xl bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
           <div className="text-[13px] font-semibold text-[var(--ink)]">

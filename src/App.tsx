@@ -19,6 +19,10 @@ import type { AppBackupData } from './lib/backup';
 import {
   APP_VERSION,
   checkForAppUpdate,
+  compareVersions,
+  getLocalDateKey,
+  shouldAutoCheckToday,
+  shouldShowUpdateModalToday,
   type ReleaseInfo,
 } from './lib/updater';
 import { cleanupCachedUpdateApks } from './lib/nativeUpdater';
@@ -69,25 +73,53 @@ export default function App() {
     'ctu_gpa_components',
     DEFAULT_COMPONENTS
   );
-  const [dismissedVersion, setDismissedVersion] = useLocalStorage<string>(
-    'ctu_gpa_dismissed_update',
+  const [lastCheckDate, setLastCheckDate] = useLocalStorage<string>(
+    'ctu_gpa_last_update_check_date',
     ''
   );
-  const [availableUpdate, setAvailableUpdate] = useState<ReleaseInfo | null>(null);
+  const [snoozedDate, setSnoozedDate] = useLocalStorage<string>(
+    'ctu_gpa_update_snoozed_date',
+    ''
+  );
+  const [cachedRelease, setCachedRelease] = useLocalStorage<ReleaseInfo | null>(
+    'ctu_gpa_cached_release',
+    null
+  );
+
+  // Chỉ giữ thông báo cập nhật nếu bản lưu đệm thực sự mới hơn APP_VERSION hiện tại
+  const validCachedUpdate = useMemo(() => {
+    if (!cachedRelease) return null;
+    return compareVersions(cachedRelease.version, APP_VERSION) > 0
+      ? cachedRelease
+      : null;
+  }, [cachedRelease]);
+
+  const [availableUpdate, setAvailableUpdate] = useState<ReleaseInfo | null>(
+    () => validCachedUpdate
+  );
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const runUpdateCheck = useCallback(
-    async (silent: boolean) => {
+    async (manual: boolean) => {
+      const todayKey = getLocalDateKey();
       const res = await checkForAppUpdate(APP_VERSION);
+      if (res.status !== 'error') {
+        setLastCheckDate(todayKey);
+      }
+
       if (res.status === 'update_available' && res.release) {
+        setCachedRelease(res.release);
         setAvailableUpdate(res.release);
-        if (!silent || dismissedVersion !== res.release.version) {
+        if (manual || shouldShowUpdateModalToday(snoozedDate, todayKey)) {
           setUpdateModalOpen(true);
         }
+      } else if (res.status === 'up_to_date') {
+        setCachedRelease(null);
+        setAvailableUpdate(null);
       }
       return res.status;
     },
-    [dismissedVersion]
+    [setCachedRelease, setLastCheckDate, snoozedDate]
   );
 
   // Sync timetable to Android Home Screen Widgets whenever timetable changes
@@ -117,8 +149,22 @@ export default function App() {
   useEffect(() => {
     // Dọn sạch file .apk tạm còn sót lại trong cache sau lần cập nhật trước
     void cleanupCachedUpdateApks();
-    // Tự kiểm tra bản cập nhật mới 1 lần khi mở app (chỉ chạy khi có mạng, không ảnh hưởng offline)
-    void runUpdateCheck(true);
+
+    const todayKey = getLocalDateKey();
+    if (shouldAutoCheckToday(lastCheckDate, todayKey)) {
+      // Tự kiểm tra tối đa 1 lần / ngày khi mở app
+      void runUpdateCheck(false);
+    } else if (validCachedUpdate) {
+      // Đã kiểm tra hôm nay và có bản mới -> giữ chấm báo trên (?) và hiện modal nếu chưa bấm "Để sau" hôm nay
+      setAvailableUpdate(validCachedUpdate);
+      if (shouldShowUpdateModalToday(snoozedDate, todayKey)) {
+        setUpdateModalOpen(true);
+      }
+    } else if (cachedRelease) {
+      // Đã cài bản mới -> xóa cache cũ để tắt chấm báo
+      setCachedRelease(null);
+      setAvailableUpdate(null);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -197,10 +243,20 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setHelpOpen(true)}
-                aria-label="Cài đặt, sao lưu và thang điểm CTU"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-pill)] active:scale-95 transition-all"
+                aria-label={
+                  availableUpdate
+                    ? `Có bản cập nhật mới v${availableUpdate.version}`
+                    : 'Cài đặt, sao lưu và thang điểm CTU'
+                }
+                className="relative flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-pill)] active:scale-95 transition-all"
               >
                 <HelpCircle className="h-[20px] w-[20px] stroke-[1.75]" />
+                {availableUpdate && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--green-ink)] ring-2 ring-[var(--surface)]"
+                  />
+                )}
               </button>
             </div>
           </div>
@@ -285,7 +341,7 @@ export default function App() {
           onChangeThemeMode={setThemeMode}
           backupData={backupData}
           onRestoreBackup={handleRestoreBackup}
-          onCheckUpdate={() => runUpdateCheck(false)}
+          onCheckUpdate={() => runUpdateCheck(true)}
           availableUpdate={availableUpdate}
           onOpenUpdateModal={() => setUpdateModalOpen(true)}
         />
@@ -295,9 +351,8 @@ export default function App() {
           release={updateModalOpen ? availableUpdate : null}
           currentVersion={APP_VERSION}
           onDismiss={() => {
-            if (availableUpdate) {
-              setDismissedVersion(availableUpdate.version);
-            }
+            // Nút "Để sau" hoãn hộp thoại tới ngày hôm sau, vẫn giữ chấm báo trên (?)
+            setSnoozedDate(getLocalDateKey());
             setUpdateModalOpen(false);
           }}
         />

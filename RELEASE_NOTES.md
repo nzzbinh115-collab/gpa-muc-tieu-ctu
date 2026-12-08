@@ -1,3 +1,2 @@
-- Thêm tab Thời khóa biểu (TKB) chuẩn khung tiết 1–10 CTU (Sáng 1–5, Chiều 6–10), hỗ trợ nhấn giữ để kéo thả đổi Thứ/Tiết giữ nguyên số tiết, chạm nhanh để sửa môn (có gợi ý 98 môn CTĐT và ô ghi chú đổi phòng theo cụm tuần).
-- Thêm 2 Android Home Screen Widget ngoài màn hình chính: "Lịch học hôm nay" (có nút < > xem ngày mai và tự cập nhật sang ngày mới lúc 0:00) và "Lưới TKB cả tuần".
-- Tự động sao lưu & khôi phục cả Thời khóa biểu trong file .json.
+- Tự động kiểm tra bản cập nhật mới khi mở app (tối đa 1 lần/ngày) và hiện hộp thoại tóm tắt thay đổi.
+- Nút "Để sau" hoãn nhắc tới ngày hôm sau, đồng thời giữ chấm báo nhỏ trên nút (?) cho tới khi cập nhật xong.

@@ -24,6 +24,36 @@ export function normalizeVersion(raw: string): string {
 }
 
 /**
+ * Trả về ngày hiện tại theo giờ máy dạng YYYY-MM-DD
+ */
+export function getLocalDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Tự kiểm tra tối đa 1 lần mỗi ngày (khi mở app)
+ */
+export function shouldAutoCheckToday(
+  lastCheckDate: string,
+  todayKey = getLocalDateKey()
+): boolean {
+  return lastCheckDate !== todayKey;
+}
+
+/**
+ * Nút "Để sau" hoãn hộp thoại tới ngày hôm sau
+ */
+export function shouldShowUpdateModalToday(
+  snoozedDate: string,
+  todayKey = getLocalDateKey()
+): boolean {
+  return snoozedDate !== todayKey;
+}
+
+/**
  * So sánh 2 chuỗi phiên bản dạng x.y.z:
  * > 0 nếu a > b, < 0 nếu a < b, 0 nếu bằng nhau
  */
