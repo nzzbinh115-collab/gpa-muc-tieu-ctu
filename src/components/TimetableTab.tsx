@@ -805,9 +805,9 @@ export function TimetableTab({
                     </div>
                   </div>
 
-                  {/* Session time range (for >= 2 periods) + Full-width room label */}
+                  {/* Session time range (only for >= 3 periods to keep 1–2 period cards clean) + Full-width room label */}
                   <div className="mt-0.5 w-full space-y-0.5">
-                    {session.periodCount >= 2 && (
+                    {session.periodCount >= 3 && (
                       <div className="w-full text-[8.5px] font-medium leading-none opacity-85 tabular-nums truncate">
                         {formatPeriodTimeRange(session.startPeriod, session.periodCount)}
                       </div>

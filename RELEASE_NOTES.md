@@ -1,3 +1,3 @@
 - Sửa lỗi ghost-click trên Android WebView: chạm vào bất kỳ vị trí nào trên mọi buổi học đều mở thẻ Xem nhanh ổn định.
-- Cột Tiết hiển thị đủ giờ vào – giờ ra cho từng tiết (thấy rõ khoảng ra chơi 10 phút) và in thêm khung giờ buổi học (vd 07:00–08:40) ngay bên trong các khối từ 2 tiết trở lên.
+- Cột Tiết hiển thị đủ giờ vào – giờ ra cho từng tiết; chỉ in thêm khung giờ buổi học bên trong các khối từ 3 tiết trở lên (giữ khối 1–2 tiết thoáng tối giản).
 - Tô đậm & làm nổi bật khung Lịch thi (đặc biệt ngày thi / tuần có lịch thi sẽ hiện dải nhắc nổi bật và đánh dấu THI ngay trên cột ngày của lưới TKB).
