@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { CalendarDays, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import {
   clampStartPeriod,
   CTU_PERIODS,
@@ -19,20 +19,68 @@ interface TimetableTabProps {
 }
 
 const ROW_HEIGHT = 52; // px per period (10 periods = 520px)
-const LONG_PRESS_MS = 300;
-const MOVE_CANCEL_THRESHOLD = 8;
+const LONG_PRESS_MS = 220;
+const MOVE_CANCEL_THRESHOLD = 14;
 
 interface DragState {
   session: TimetableSession;
   hoverDay: 2 | 3 | 4 | 5 | 6 | 7 | 8;
   hoverStartPeriod: number;
   hasConflict: boolean;
+  pointerX: number;
+  pointerY: number;
+}
+
+/**
+ * Lấy danh sách ngày dương lịch (Thứ 2 -> Chủ nhật) của tuần lệch `weekOffset` so với tuần hiện tại
+ */
+function getWeekDates(weekOffset: number): {
+  datesByDay: Record<2 | 3 | 4 | 5 | 6 | 7 | 8, Date>;
+  monthYearLabel: string;
+  rangeLabel: string;
+} {
+  const now = new Date();
+  const jsDay = now.getDay(); // 0=CN, 1=T2..6=T7
+  const diffToMonday = jsDay === 0 ? -6 : 1 - jsDay;
+  const monday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + diffToMonday + weekOffset * 7
+  );
+
+  const datesByDay = {} as Record<2 | 3 | 4 | 5 | 6 | 7 | 8, Date>;
+  const days: (2 | 3 | 4 | 5 | 6 | 7 | 8)[] = [2, 3, 4, 5, 6, 7, 8];
+  days.forEach((d, idx) => {
+    datesByDay[d] = new Date(
+      monday.getFullYear(),
+      monday.getMonth(),
+      monday.getDate() + idx
+    );
+  });
+
+  const sunday = datesByDay[8];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const rangeLabel = `${pad(monday.getDate())}/${pad(monday.getMonth() + 1)} – ${pad(
+    sunday.getDate()
+  )}/${pad(sunday.getMonth() + 1)}`;
+  const monthYearLabel = `Tháng ${monday.getMonth() + 1}, ${monday.getFullYear()}`;
+
+  return { datesByDay, monthYearLabel, rangeLabel };
+}
+
+function isSameCalendarDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
 export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProps) {
   const [showSunday, setShowSunday] = useState(() =>
     sessions.some((s) => s.dayOfWeek === 8)
   );
+  const [weekOffset, setWeekOffset] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingSession, setEditingSession] = useState<TimetableSession | null>(null);
   const [initialSlot, setInitialSlot] = useState<{
@@ -49,18 +97,25 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
     x: number;
     y: number;
     session: TimetableSession;
-    pointerId: number;
-    targetEl: HTMLElement;
     moved: boolean;
   } | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
 
-  const days: (2 | 3 | 4 | 5 | 6 | 7 | 8)[] =
-    showSunday || sessions.some((s) => s.dayOfWeek === 8)
-      ? [2, 3, 4, 5, 6, 7, 8]
-      : [2, 3, 4, 5, 6, 7];
+  const days: (2 | 3 | 4 | 5 | 6 | 7 | 8)[] = useMemo(
+    () =>
+      showSunday || sessions.some((s) => s.dayOfWeek === 8)
+        ? [2, 3, 4, 5, 6, 7, 8]
+        : [2, 3, 4, 5, 6, 7],
+    [showSunday, sessions]
+  );
+  const daysRef = useRef(days);
+  daysRef.current = days;
 
-  const todayDay = getTodayVnDay();
+  const todayDate = useMemo(() => new Date(), []);
+  const todayDay = getTodayVnDay(todayDate);
+  const weekInfo = useMemo(() => getWeekDates(weekOffset), [weekOffset]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -86,34 +141,144 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
 
+    const currentDays = daysRef.current;
     const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
     const relY = Math.max(0, Math.min(rect.height - 1, clientY - rect.top));
 
     const colIdx = Math.min(
-      days.length - 1,
-      Math.max(0, Math.floor((relX / rect.width) * days.length))
+      currentDays.length - 1,
+      Math.max(0, Math.floor((relX / rect.width) * currentDays.length))
     );
+    // Offset vertically slightly upward by half a row so finger centers naturally on the top slot
     const rawPeriod = Math.floor(relY / ROW_HEIGHT) + 1;
     const clampedStart = clampStartPeriod(rawPeriod, periodCount);
 
-    return { day: days[colIdx], startPeriod: clampedStart };
+    return { day: currentDays[colIdx], startPeriod: clampedStart };
   };
 
-  const handleCardPointerDown = (
-    e: React.PointerEvent<HTMLDivElement>,
-    session: TimetableSession
-  ) => {
-    if (e.button !== 0) return;
-    e.stopPropagation();
+  // Global non-passive touch/pointer tracking while dragging so Android WebView NEVER cancels the drag!
+  useEffect(() => {
+    const handleGlobalMove = (clientX: number, clientY: number, prevent?: () => void) => {
+      const origin = pointerOriginRef.current;
+      const activeDrag = dragStateRef.current;
 
+      if (!activeDrag) {
+        if (!origin) return;
+        const dx = Math.abs(clientX - origin.x);
+        const dy = Math.abs(clientY - origin.y);
+        if (dx > MOVE_CANCEL_THRESHOLD || dy > MOVE_CANCEL_THRESHOLD) {
+          origin.moved = true;
+          clearPressTimer();
+        }
+        return;
+      }
+
+      prevent?.();
+
+      const target = computeGridTarget(
+        clientX,
+        clientY,
+        activeDrag.session.periodCount
+      );
+      if (!target) return;
+
+      const conflict = hasScheduleConflict(sessionsRef.current, {
+        id: activeDrag.session.id,
+        dayOfWeek: target.day,
+        startPeriod: target.startPeriod,
+        periodCount: activeDrag.session.periodCount,
+      });
+
+      const nextDrag: DragState = {
+        session: activeDrag.session,
+        hoverDay: target.day,
+        hoverStartPeriod: target.startPeriod,
+        hasConflict: Boolean(conflict),
+        pointerX: clientX,
+        pointerY: clientY,
+      };
+      dragStateRef.current = nextDrag;
+      setDragState(nextDrag);
+    };
+
+    const handleGlobalEnd = (cancelled: boolean) => {
+      clearPressTimer();
+      const origin = pointerOriginRef.current;
+      const activeDrag = dragStateRef.current;
+      if (!origin && !activeDrag) return;
+
+      pointerOriginRef.current = null;
+      dragStateRef.current = null;
+      setDragState(null);
+
+      if (activeDrag) {
+        if (!cancelled) {
+          if (
+            activeDrag.hoverDay !== activeDrag.session.dayOfWeek ||
+            activeDrag.hoverStartPeriod !== activeDrag.session.startPeriod
+          ) {
+            const updated = moveTimetableSession(
+              sessionsRef.current,
+              activeDrag.session.id,
+              activeDrag.hoverDay,
+              activeDrag.hoverStartPeriod
+            );
+            if (updated) {
+              setSessions(updated);
+            } else {
+              showToast('Không thể đặt vì trùng tiết với môn khác.');
+            }
+          }
+        }
+        return;
+      }
+
+      // Quick tap -> open edit sheet
+      if (!cancelled && origin && !origin.moved) {
+        setEditingSession(origin.session);
+        setSheetOpen(true);
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pointerOriginRef.current && !dragStateRef.current) return;
+      const t = e.touches[0];
+      if (!t) return;
+      handleGlobalMove(t.clientX, t.clientY, () => {
+        if (e.cancelable) e.preventDefault();
+      });
+    };
+
+    const onTouchEnd = () => handleGlobalEnd(false);
+    const onTouchCancel = () => handleGlobalEnd(true);
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!pointerOriginRef.current && !dragStateRef.current) return;
+      handleGlobalMove(e.clientX, e.clientY);
+    };
+    const onMouseUp = () => handleGlobalEnd(false);
+
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchCancel);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    return () => {
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [setSessions]);
+
+  const startPress = (clientX: number, clientY: number, session: TimetableSession) => {
     clearPressTimer();
-    const targetEl = e.currentTarget;
     pointerOriginRef.current = {
-      x: e.clientX,
-      y: e.clientY,
+      x: clientX,
+      y: clientY,
       session,
-      pointerId: e.pointerId,
-      targetEl,
       moved: false,
     };
 
@@ -121,14 +286,9 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
       const origin = pointerOriginRef.current;
       if (!origin || origin.moved) return;
 
-      try {
-        origin.targetEl.setPointerCapture(origin.pointerId);
-      } catch {
-        // Ignore if capture unsupported
-      }
       if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
         try {
-          navigator.vibrate(18);
+          navigator.vibrate(20);
         } catch {
           // Ignore vibrate restrictions
         }
@@ -139,91 +299,12 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
         hoverDay: origin.session.dayOfWeek,
         hoverStartPeriod: origin.session.startPeriod,
         hasConflict: false,
+        pointerX: origin.x,
+        pointerY: origin.y,
       };
       dragStateRef.current = initialDrag;
       setDragState(initialDrag);
     }, LONG_PRESS_MS);
-  };
-
-  const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const origin = pointerOriginRef.current;
-    if (!origin) return;
-
-    const activeDrag = dragStateRef.current;
-    if (!activeDrag) {
-      const dx = Math.abs(e.clientX - origin.x);
-      const dy = Math.abs(e.clientY - origin.y);
-      if (dx > MOVE_CANCEL_THRESHOLD || dy > MOVE_CANCEL_THRESHOLD) {
-        origin.moved = true;
-        clearPressTimer();
-      }
-      return;
-    }
-
-    e.preventDefault();
-    const target = computeGridTarget(
-      e.clientX,
-      e.clientY,
-      activeDrag.session.periodCount
-    );
-    if (!target) return;
-
-    if (
-      target.day !== activeDrag.hoverDay ||
-      target.startPeriod !== activeDrag.hoverStartPeriod
-    ) {
-      const conflict = hasScheduleConflict(sessions, {
-        id: activeDrag.session.id,
-        dayOfWeek: target.day,
-        startPeriod: target.startPeriod,
-        periodCount: activeDrag.session.periodCount,
-      });
-      const nextDrag: DragState = {
-        session: activeDrag.session,
-        hoverDay: target.day,
-        hoverStartPeriod: target.startPeriod,
-        hasConflict: Boolean(conflict),
-      };
-      dragStateRef.current = nextDrag;
-      setDragState(nextDrag);
-    }
-  };
-
-  const finishPointer = (cancelled: boolean) => {
-    clearPressTimer();
-    const origin = pointerOriginRef.current;
-    const activeDrag = dragStateRef.current;
-    pointerOriginRef.current = null;
-    dragStateRef.current = null;
-    setDragState(null);
-
-    if (activeDrag) {
-      if (!cancelled) {
-        if (
-          activeDrag.hoverDay !== activeDrag.session.dayOfWeek ||
-          activeDrag.hoverStartPeriod !== activeDrag.session.startPeriod
-        ) {
-          const updated = moveTimetableSession(
-            sessions,
-            activeDrag.session.id,
-            activeDrag.hoverDay,
-            activeDrag.hoverStartPeriod
-          );
-          if (updated) {
-            setSessions(updated);
-          } else {
-            showToast('Không thể chuyển vì trùng tiết với môn khác.');
-          }
-        }
-      }
-      return;
-    }
-
-    // Quick tap (no drag, no scroll movement) -> open edit sheet
-    if (!cancelled && origin && !origin.moved) {
-      setEditingSession(origin.session);
-      setSheetOpen(true);
-    }
   };
 
   const handleEmptyCellClick = (
@@ -251,42 +332,84 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
 
   return (
     <div className="px-3 pt-4 pb-8 space-y-3">
-      {/* Top Toolbar */}
+      {/* Top Toolbar: Week date range + controls */}
       <div className="flex items-center justify-between gap-2 px-1">
         <div>
-          <h2 className="text-[15px] font-bold text-[var(--ink)]">
-            Thời khóa biểu
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-[15px] font-bold text-[var(--ink)] tabular-nums">
+              {weekInfo.monthYearLabel}
+            </h2>
+            <span className="text-[11.5px] font-medium text-[var(--ink-secondary)] tabular-nums">
+              ({weekInfo.rangeLabel})
+            </span>
+          </div>
           <p className="text-[11.5px] text-[var(--ink-secondary)]">
-            Chạm để sửa · Nhấn giữ để kéo đổi tiết
+            {dragState
+              ? `Đang kéo "${dragState.session.name}" (${dragState.session.periodCount} tiết) → ${DAY_LABELS[dragState.hoverDay].short} Tiết ${dragState.hoverStartPeriod}`
+              : 'Chạm để sửa · Nhấn giữ thẻ để kéo đổi Thứ/Tiết'}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setEditingSession(null);
+            setInitialSlot({
+              day: todayDay === 8 && !showSunday ? 2 : todayDay,
+              period: 1,
+            });
+            setSheetOpen(true);
+          }}
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-[0.97] shrink-0"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>Thêm</span>
+        </button>
+      </div>
+
+      {/* Week navigation & Sunday toggle bar */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-pill)] p-0.5">
           <button
             type="button"
-            onClick={() => setShowSunday((prev) => !prev)}
-            className={`rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors ${
-              showSunday
-                ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
-                : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+            onClick={() => setWeekOffset((w) => w - 1)}
+            aria-label="Tuần trước"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setWeekOffset(0)}
+            className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+              weekOffset === 0
+                ? 'bg-[var(--surface-elevated)] text-[var(--ink)] shadow-xs'
+                : 'text-[var(--ink-secondary)]'
             }`}
           >
-            CN
+            Tuần này
           </button>
           <button
             type="button"
-            onClick={() => {
-              setEditingSession(null);
-              setInitialSlot({ day: todayDay === 8 && !showSunday ? 2 : todayDay, period: 1 });
-              setSheetOpen(true);
-            }}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-[0.97]"
+            onClick={() => setWeekOffset((w) => w + 1)}
+            aria-label="Tuần sau"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--ink-secondary)] hover:bg-[var(--surface-elevated)]"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Thêm buổi</span>
+            <ChevronRight className="h-4 w-4" />
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowSunday((prev) => !prev)}
+          className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
+            showSunday
+              ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+              : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+          }`}
+        >
+          Hiện CN
+        </button>
       </div>
 
       {toast && (
@@ -297,31 +420,39 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
 
       {/* Timetable Grid Container */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)]">
-        {/* Day Header Row */}
+        {/* Day + Date Header Row */}
         <div
           className="grid border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
           style={{
             gridTemplateColumns: `36px repeat(${days.length}, minmax(0, 1fr))`,
           }}
         >
-          <div className="flex items-center justify-center py-2 text-[10.5px] font-semibold text-[var(--ink-muted)]">
+          <div className="flex items-center justify-center py-2 text-[10px] font-semibold text-[var(--ink-muted)]">
             Tiết
           </div>
           {days.map((d) => {
-            const isToday = d === todayDay;
+            const dateObj = weekInfo.datesByDay[d];
+            const isToday = isSameCalendarDay(dateObj, todayDate);
             return (
               <div
                 key={d}
-                className="flex items-center justify-center py-2 border-l border-[var(--border-subtle)]"
+                className="flex flex-col items-center justify-center py-1.5 border-l border-[var(--border-subtle)] tabular-nums"
               >
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[12px] font-bold tabular-nums ${
-                    isToday
-                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
-                      : 'text-[var(--ink-strong)]'
+                  className={`text-[10.5px] font-semibold leading-none ${
+                    isToday ? 'text-[var(--ink)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
                   {DAY_LABELS[d].short}
+                </span>
+                <span
+                  className={`mt-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none ${
+                    isToday
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                      : 'text-[var(--ink-muted)]'
+                  }`}
+                >
+                  {dateObj.getDate()}
                 </span>
               </div>
             );
@@ -330,7 +461,7 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
 
         {/* Grid Body */}
         <div
-          className={`grid ${dragState ? 'touch-none select-none' : ''}`}
+          className="grid"
           style={{
             gridTemplateColumns: `36px minmax(0, 1fr)`,
           }}
@@ -400,8 +531,8 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
                 <div
                   className={`pointer-events-none absolute z-20 rounded-xl border-2 border-dashed transition-all duration-75 ${
                     dragState.hasConflict
-                      ? 'border-[var(--red-strong)] bg-[var(--red-bg)]/70'
-                      : 'border-[var(--green-ink)] bg-[var(--green-bg)]/70'
+                      ? 'border-[var(--red-strong)] bg-[var(--red-bg)]/75'
+                      : 'border-[var(--green-ink)] bg-[var(--green-bg)]/75'
                   }`}
                   style={{
                     left: `calc(${colIndex * colWidthPct}% + 2px)`,
@@ -413,7 +544,7 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
               );
             })()}
 
-            {/* Course Session Cards */}
+            {/* Course Session Cards — touch-none on cards prevents Android WebView scroll-hijack */}
             {sessions.map((session) => {
               const colIndex = days.indexOf(session.dayOfWeek);
               if (colIndex === -1) return null;
@@ -424,10 +555,17 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
               return (
                 <div
                   key={session.id}
-                  onPointerDown={(e) => handleCardPointerDown(e, session)}
-                  onPointerMove={handleCardPointerMove}
-                  onPointerUp={() => finishPointer(false)}
-                  onPointerCancel={() => finishPointer(true)}
+                  onTouchStart={(e) => {
+                    const t = e.touches[0];
+                    if (!t) return;
+                    e.stopPropagation();
+                    startPress(t.clientX, t.clientY, session);
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    startPress(e.clientX, e.clientY, session);
+                  }}
                   onContextMenu={(e) => e.preventDefault()}
                   style={{
                     left: `calc(${colIndex * colWidthPct}% + 2px)`,
@@ -438,10 +576,8 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
                     color: isDark ? palette.darkText : palette.lightText,
                     borderColor: isDark ? palette.darkBorder : palette.lightBorder,
                   }}
-                  className={`absolute z-10 overflow-hidden rounded-lg border px-1.5 py-1 flex flex-col justify-between cursor-pointer select-none transition-shadow ${
-                    isDraggingThis
-                      ? 'z-30 opacity-60 scale-[1.03] shadow-xl ring-2 ring-[var(--ink)]'
-                      : 'active:brightness-95'
+                  className={`touch-none absolute z-10 overflow-hidden rounded-lg border px-1.5 py-1 flex flex-col justify-between cursor-grab select-none transition-opacity ${
+                    isDraggingThis ? 'opacity-30' : 'active:brightness-95'
                   }`}
                 >
                   <div className="min-h-0">
@@ -479,13 +615,45 @@ export function TimetableTab({ sessions, setSessions, isDark }: TimetableTabProp
         </div>
       </div>
 
+      {/* Floating pill following finger during drag */}
+      {dragState && (() => {
+        const palette =
+          TIMETABLE_COLOR_MAP[dragState.session.color] ?? TIMETABLE_COLOR_MAP.blue;
+        return (
+          <div
+            className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-xl border px-3 py-2 shadow-2xl"
+            style={{
+              left: `${dragState.pointerX}px`,
+              top: `${Math.max(48, dragState.pointerY - 18)}px`,
+              backgroundColor: isDark ? palette.darkBg : palette.lightBg,
+              color: isDark ? palette.darkText : palette.lightText,
+              borderColor: dragState.hasConflict
+                ? 'var(--red-strong)'
+                : palette.swatch,
+            }}
+          >
+            <div className="text-[12px] font-bold leading-tight max-w-[180px] truncate">
+              {dragState.session.name}
+            </div>
+            <div className="mt-0.5 text-[10.5px] font-semibold opacity-90 tabular-nums">
+              {DAY_LABELS[dragState.hoverDay].short} · Tiết {dragState.hoverStartPeriod}
+              {dragState.session.periodCount > 1
+                ? `–${dragState.hoverStartPeriod + dragState.session.periodCount - 1}`
+                : ''}{' '}
+              ({dragState.session.periodCount} tiết)
+              {dragState.hasConflict ? ' · Trùng lịch!' : ''}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Empty Hint */}
       {sessions.length === 0 && (
         <div className="flex items-center gap-2.5 rounded-2xl bg-[var(--surface-subtle)] px-4 py-3 text-[12.5px] text-[var(--ink-secondary)]">
           <CalendarDays className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
           <span>
-            Chạm vào bất kỳ ô trống nào trên lưới hoặc bấm <strong>Thêm buổi</strong>{' '}
-            để tạo thời khóa biểu. Dữ liệu sẽ tự đồng bộ ra Widget màn hình chính.
+            Chạm vào bất kỳ ô trống nào trên lưới hoặc bấm <strong>Thêm</strong> để tạo
+            thời khóa biểu. Dữ liệu sẽ tự đồng bộ ra Widget màn hình chính.
           </span>
         </div>
       )}

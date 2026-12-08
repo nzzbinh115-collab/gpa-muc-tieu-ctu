@@ -1,2 +1,2 @@
-- Tự động kiểm tra bản cập nhật mới khi mở app (tối đa 1 lần/ngày) và hiện hộp thoại tóm tắt thay đổi.
-- Nút "Để sau" hoãn nhắc tới ngày hôm sau, đồng thời giữ chấm báo nhỏ trên nút (?) cho tới khi cập nhật xong.
+- Sửa triệt để thao tác kéo thả buổi học trên màn hình cảm ứng Android: chặn trình duyệt cuộn ngang khi đang kéo, thêm thẻ nổi bám theo ngón tay và giữ nguyên số tiết khi kéo sang Thứ/buổi khác (vd Thứ 6 → Chiều Thứ 2 vẫn giữ đủ 3 tiết).
+- Hiển thị ngày dương lịch dưới từng cột Thứ (T2–T7/CN) kèm thanh chuyển tuần (Tuần trước / Tuần này / Tuần sau).
