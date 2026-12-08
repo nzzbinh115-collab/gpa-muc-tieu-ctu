@@ -4,6 +4,7 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import { useTheme } from './hooks/useTheme';
 import { GpaPlanTab } from './components/GpaPlanTab';
 import { TranscriptTab } from './components/TranscriptTab';
+import { TimetableTab } from './components/TimetableTab';
 import { ComponentGradeTab } from './components/ComponentGradeTab';
 import { HelpSheet } from './components/HelpSheet';
 import { UpdateModal } from './components/UpdateModal';
@@ -13,6 +14,7 @@ import {
   type RetakeCourse,
   type SemesterRecord,
 } from './lib/ctuGpa';
+import type { TimetableSession } from './lib/timetable';
 import type { AppBackupData } from './lib/backup';
 import {
   APP_VERSION,
@@ -20,9 +22,13 @@ import {
   type ReleaseInfo,
 } from './lib/updater';
 import { cleanupCachedUpdateApks } from './lib/nativeUpdater';
+import {
+  consumePendingWidgetTab,
+  syncTimetableToWidget,
+} from './lib/nativeTimetableWidget';
 import { VLKT_PROGRAM_GPA_CREDITS } from './data/vlktCurriculum';
 
-type ActiveTab = 'plan' | 'transcript' | 'component';
+type ActiveTab = 'plan' | 'transcript' | 'timetable' | 'component';
 
 const DEFAULT_COMPONENTS: GradeComponentItem[] = [
   { id: 'c1', name: 'Chuyên cần', weight: 10, score: '9' },
@@ -55,6 +61,10 @@ export default function App() {
     'ctu_gpa_semesters',
     []
   );
+  const [timetable, setTimetable] = useLocalStorage<TimetableSession[]>(
+    'ctu_gpa_timetable',
+    []
+  );
   const [components, setComponents] = useLocalStorage<GradeComponentItem[]>(
     'ctu_gpa_components',
     DEFAULT_COMPONENTS
@@ -79,6 +89,30 @@ export default function App() {
     },
     [dismissedVersion]
   );
+
+  // Sync timetable to Android Home Screen Widgets whenever timetable changes
+  useEffect(() => {
+    void syncTimetableToWidget(timetable);
+  }, [timetable]);
+
+  // Check pending tab when opened from Android Widget
+  useEffect(() => {
+    const checkPendingTab = async () => {
+      const pending = await consumePendingWidgetTab();
+      if (pending === 'timetable') {
+        setActiveTab('timetable');
+      }
+    };
+    void checkPendingTab();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkPendingTab();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   useEffect(() => {
     // Dọn sạch file .apk tạm còn sót lại trong cache sau lần cập nhật trước
@@ -108,6 +142,9 @@ export default function App() {
     setRetakes(data.retakes);
     setSemesters(data.semesters);
     setComponents(data.components);
+    if (Array.isArray(data.timetable)) {
+      setTimetable(data.timetable);
+    }
   };
 
   const backupData: AppBackupData = {
@@ -119,6 +156,7 @@ export default function App() {
     retakes,
     semesters,
     components,
+    timetable,
   };
 
   return (
@@ -143,7 +181,9 @@ export default function App() {
                 type="button"
                 onClick={toggleLightDark}
                 aria-label={
-                  isDark ? 'Đang ở chế độ tối, bấm để chuyển sang sáng' : 'Đang ở chế độ sáng, bấm để chuyển sang tối'
+                  isDark
+                    ? 'Đang ở chế độ tối, bấm để chuyển sang sáng'
+                    : 'Đang ở chế độ sáng, bấm để chuyển sang tối'
                 }
                 className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-pill)] active:scale-95 transition-all"
               >
@@ -165,15 +205,16 @@ export default function App() {
             </div>
           </div>
 
-          {/* 3-Tab Bar (Everytime style) */}
+          {/* 4-Tab Bar */}
           <nav
-            className="grid grid-cols-3 border-b border-[var(--border-hairline)]"
+            className="grid grid-cols-4 border-b border-[var(--border-hairline)]"
             aria-label="Chế độ tính"
           >
             {(
               [
-                { id: 'plan', label: 'Kế hoạch GPA' },
+                { id: 'plan', label: 'Kế hoạch' },
                 { id: 'transcript', label: 'Bảng điểm' },
+                { id: 'timetable', label: 'TKB' },
                 { id: 'component', label: 'Điểm môn' },
               ] as const
             ).map((tab) => (
@@ -181,7 +222,7 @@ export default function App() {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`relative py-3 text-[13.5px] whitespace-nowrap transition-colors ${
+                className={`relative py-3 text-[13px] whitespace-nowrap transition-colors ${
                   activeTab === tab.id
                     ? 'font-bold text-[var(--ink)]'
                     : 'font-medium text-[var(--ink-muted)]'
@@ -220,6 +261,13 @@ export default function App() {
               semesters={semesters}
               setSemesters={setSemesters}
               onSyncToPlan={handleSyncTranscriptToPlan}
+            />
+          )}
+          {activeTab === 'timetable' && (
+            <TimetableTab
+              sessions={timetable}
+              setSessions={setTimetable}
+              isDark={isDark}
             />
           )}
           {activeTab === 'component' && (

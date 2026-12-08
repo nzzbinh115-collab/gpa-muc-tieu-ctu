@@ -4,4 +4,8 @@
     <string name="title_activity_main">GPA Mục Tiêu CTU</string>
     <string name="package_name">vn.ctu.gpaplanner</string>
     <string name="custom_url_scheme">vn.ctu.gpaplanner</string>
+    <string name="widget_today_label">Lịch học hôm nay (CTU)</string>
+    <string name="widget_today_desc">Xem lịch học hôm nay và chuyển nhanh sang ngày mai</string>
+    <string name="widget_week_label">Lưới TKB cả tuần (CTU)</string>
+    <string name="widget_week_desc">Xem tổng quan thời khóa biểu cả tuần (Tiết 1–10)</string>
 </resources>

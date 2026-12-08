@@ -1,2 +1,3 @@
-- Cập nhật trực tiếp ngay trong app (In-App Update): tải .apk vào bộ nhớ đệm kèm thanh tiến độ %, tự mở trình cài đặt Android mà không mở trình duyệt ngoài.
-- Tự động dọn sạch file .apk tạm trong bộ nhớ đệm sau khi cài xong — không để lại file .apk thừa trong thư mục Download.
+- Thêm tab Thời khóa biểu (TKB) chuẩn khung tiết 1–10 CTU (Sáng 1–5, Chiều 6–10), hỗ trợ nhấn giữ để kéo thả đổi Thứ/Tiết giữ nguyên số tiết, chạm nhanh để sửa môn (có gợi ý 98 môn CTĐT và ô ghi chú đổi phòng theo cụm tuần).
+- Thêm 2 Android Home Screen Widget ngoài màn hình chính: "Lịch học hôm nay" (có nút < > xem ngày mai và tự cập nhật sang ngày mới lúc 0:00) và "Lưới TKB cả tuần".
+- Tự động sao lưu & khôi phục cả Thời khóa biểu trong file .json.
