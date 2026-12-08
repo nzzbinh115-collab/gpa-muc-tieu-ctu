@@ -1,3 +1,6 @@
-- Sửa lỗi trình cài đặt Android hiển thị nhầm phiên bản cũ khi cập nhật trong app (dùng tên file tạm theo timestamp để tránh cache URI).
-- Giữ luôn nút "Kiểm tra cập nhật" ở cuối Cài đặt (?) kèm chế độ không lưu đệm (no-store) để bấm kiểm tra lại bất kỳ lúc nào.
-- Tối ưu hiển thị tên môn dài trên lưới TKB: tự tăng số dòng hiển thị theo số tiết (tối đa 6 dòng cho buổi 3 tiết) và thêm ô "Tên ngắn hiển thị trên lưới" (tùy chọn).
+- Chèn dải ngăn cách "Nghỉ trưa · 11:30 – 13:30" rõ ràng giữa Tiết 5 và Tiết 6 trên lưới Thời khóa biểu.
+- Sửa chuẩn khung giờ Tiết 4 CTU thành 09:50–10:40 (Tiết 5: 10:40–11:30) đồng bộ cả trong app và Widget.
+- Phòng học hiển thị trọn bề ngang không cắt mã tòa nhà (vd TT06KH, TT01KH); dời dấu chấm ghi chú tuần lên góc trên-phải.
+- Thêm đếm Tuần học 1–15 trên thanh chuyển tuần (cài Ngày bắt đầu học kỳ trong Cài đặt ?).
+- Chạm vào buổi học mở thẻ Xem nhanh (tên môn, mã HP, giờ, phòng, ghi chú đổi phòng theo tuần) kèm nút Chỉnh sửa.
+- Thêm mục Lịch thi ngay dưới lưới TKB (có đếm ngược số ngày, gợi ý môn CTĐT và tự động sao lưu cùng file .json).

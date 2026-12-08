@@ -6,7 +6,7 @@ import type {
   RetakeCourse,
   SemesterRecord,
 } from './ctuGpa';
-import type { TimetableSession } from './timetable';
+import type { ExamRecord, TimetableSession } from './timetable';
 
 export interface AppBackupData {
   currentGpaStr: string;
@@ -18,6 +18,8 @@ export interface AppBackupData {
   semesters: SemesterRecord[];
   components: GradeComponentItem[];
   timetable?: TimetableSession[];
+  semesterStartDate?: string;
+  exams?: ExamRecord[];
 }
 
 export interface AppBackupPayload {
@@ -94,6 +96,9 @@ export function parseBackupJson(
       semesters: d.semesters,
       components: d.components,
       timetable: Array.isArray(d.timetable) ? d.timetable : [],
+      semesterStartDate:
+        typeof d.semesterStartDate === 'string' ? d.semesterStartDate : '',
+      exams: Array.isArray(d.exams) ? d.exams : [],
     },
     exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : '',
   };

@@ -29,14 +29,28 @@ export interface PeriodTimeSlot {
   session: 'morning' | 'afternoon';
 }
 
+export type ExamType = 'Cuối kỳ' | 'Giữa kỳ' | 'Thực hành';
+
+export interface ExamRecord {
+  id: string;
+  code: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  time: string; // vd: 07:30
+  room: string;
+  type: ExamType;
+  note: string;
+}
+
 /**
  * Khung giờ chuẩn Đại học Cần Thơ: Sáng Tiết 1–5, Chiều Tiết 6–10
+ * (Khớp cổng dkmhfe.ctu.edu.vn: Tiết 4–5 là 09:50–11:30)
  */
 export const CTU_PERIODS: readonly PeriodTimeSlot[] = [
   { period: 1, start: '07:00', end: '07:50', session: 'morning' },
   { period: 2, start: '07:50', end: '08:40', session: 'morning' },
   { period: 3, start: '08:50', end: '09:40', session: 'morning' },
-  { period: 4, start: '09:40', end: '10:30', session: 'morning' },
+  { period: 4, start: '09:50', end: '10:40', session: 'morning' },
   { period: 5, start: '10:40', end: '11:30', session: 'morning' },
   { period: 6, start: '13:30', end: '14:20', session: 'afternoon' },
   { period: 7, start: '14:20', end: '15:10', session: 'afternoon' },
@@ -245,4 +259,52 @@ export function moveTimetableSession(
 export function getTodayVnDay(date = new Date()): 2 | 3 | 4 | 5 | 6 | 7 | 8 {
   const d = date.getDay();
   return d === 0 ? 8 : ((d + 1) as 2 | 3 | 4 | 5 | 6 | 7);
+}
+
+/**
+ * Lấy ngày Thứ 2 (00:00 giờ máy) của tuần chứa `date`
+ */
+export function getMondayOfWeek(date: Date): Date {
+  const jsDay = date.getDay();
+  const diff = jsDay === 0 ? -6 : 1 - jsDay;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + diff);
+}
+
+/**
+ * Tính số tuần học (Tuần 1, 2, ... 15+) dựa trên ngày bắt đầu học kỳ (YYYY-MM-DD).
+ * Trả về null nếu chưa cài ngày bắt đầu học kỳ.
+ */
+export function getStudyWeekNumber(
+  targetWeekMonday: Date,
+  semesterStartDate: string
+): number | null {
+  if (!semesterStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(semesterStartDate)) {
+    return null;
+  }
+  const [y, m, d] = semesterStartDate.split('-').map(Number);
+  const startDate = new Date(y, m - 1, d);
+  if (Number.isNaN(startDate.getTime())) return null;
+
+  const startMonday = getMondayOfWeek(startDate);
+  const targetMonday = getMondayOfWeek(targetWeekMonday);
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const diffDays = Math.round(
+    (targetMonday.getTime() - startMonday.getTime()) / msPerDay
+  );
+  return Math.floor(diffDays / 7) + 1;
+}
+
+/**
+ * Tính số ngày còn lại tới ngày thi (0 = Hôm nay, 1 = Ngày mai, <0 = Đã thi)
+ */
+export function getExamDaysRemaining(
+  examDateStr: string,
+  now = new Date()
+): number | null {
+  if (!examDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(examDateStr)) return null;
+  const [y, m, d] = examDateStr.split('-').map(Number);
+  const examDate = new Date(y, m - 1, d);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.round((examDate.getTime() - today.getTime()) / msPerDay);
 }

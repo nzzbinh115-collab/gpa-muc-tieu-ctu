@@ -27,11 +27,11 @@ public final class TimetableStorage {
         "vn.ctu.gpaplanner.ACTION_MIDNIGHT_REFRESH";
 
     private static final String[] PERIOD_STARTS = {
-        "07:00", "07:50", "08:50", "09:40", "10:40",
+        "07:00", "07:50", "08:50", "09:50", "10:40",
         "13:30", "14:20", "15:20", "16:10", "17:00",
     };
     private static final String[] PERIOD_ENDS = {
-        "07:50", "08:40", "09:40", "10:30", "11:30",
+        "07:50", "08:40", "09:40", "10:40", "11:30",
         "14:20", "15:10", "16:10", "17:00", "17:50",
     };
 

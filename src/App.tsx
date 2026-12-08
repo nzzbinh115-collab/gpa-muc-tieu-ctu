@@ -14,7 +14,7 @@ import {
   type RetakeCourse,
   type SemesterRecord,
 } from './lib/ctuGpa';
-import type { TimetableSession } from './lib/timetable';
+import type { ExamRecord, TimetableSession } from './lib/timetable';
 import type { AppBackupData } from './lib/backup';
 import {
   APP_VERSION,
@@ -68,6 +68,11 @@ export default function App() {
   const [timetable, setTimetable] = useLocalStorage<TimetableSession[]>(
     'ctu_gpa_timetable',
     []
+  );
+  const [exams, setExams] = useLocalStorage<ExamRecord[]>('ctu_gpa_exams', []);
+  const [semesterStartDate, setSemesterStartDate] = useLocalStorage<string>(
+    'ctu_gpa_semester_start',
+    ''
   );
   const [components, setComponents] = useLocalStorage<GradeComponentItem[]>(
     'ctu_gpa_components',
@@ -191,6 +196,12 @@ export default function App() {
     if (Array.isArray(data.timetable)) {
       setTimetable(data.timetable);
     }
+    if (typeof data.semesterStartDate === 'string') {
+      setSemesterStartDate(data.semesterStartDate);
+    }
+    if (Array.isArray(data.exams)) {
+      setExams(data.exams);
+    }
   };
 
   const backupData: AppBackupData = {
@@ -203,6 +214,8 @@ export default function App() {
     semesters,
     components,
     timetable,
+    semesterStartDate,
+    exams,
   };
 
   return (
@@ -323,6 +336,10 @@ export default function App() {
             <TimetableTab
               sessions={timetable}
               setSessions={setTimetable}
+              exams={exams}
+              setExams={setExams}
+              semesterStartDate={semesterStartDate}
+              onOpenSettings={() => setHelpOpen(true)}
               isDark={isDark}
             />
           )}
@@ -337,6 +354,8 @@ export default function App() {
           onClose={() => setHelpOpen(false)}
           creditsPerCourse={creditsPerCourse}
           onChangeCreditsPerCourse={setCreditsPerCourse}
+          semesterStartDate={semesterStartDate}
+          onChangeSemesterStartDate={setSemesterStartDate}
           themeMode={themeMode}
           onChangeThemeMode={setThemeMode}
           backupData={backupData}

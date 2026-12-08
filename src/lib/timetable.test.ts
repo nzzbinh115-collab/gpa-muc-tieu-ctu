@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   clampStartPeriod,
   formatPeriodTimeRange,
+  getExamDaysRemaining,
+  getStudyWeekNumber,
   hasScheduleConflict,
   moveTimetableSession,
   type TimetableSession,
@@ -35,10 +37,25 @@ const SAMPLE_SESSIONS: TimetableSession[] = [
 ];
 
 describe('CTU Timetable logic', () => {
-  it('formats CTU period time ranges accurately across 1–10', () => {
+  it('formats CTU period time ranges accurately across 1–10 (including period 4 at 09:50)', () => {
     expect(formatPeriodTimeRange(1, 3)).toBe('07:00–09:40');
+    expect(formatPeriodTimeRange(4, 2)).toBe('09:50–11:30');
     expect(formatPeriodTimeRange(6, 3)).toBe('13:30–16:10');
     expect(formatPeriodTimeRange(8, 3)).toBe('15:20–17:50');
+  });
+
+  it('calculates study week number (1..15) from semester start date', () => {
+    expect(getStudyWeekNumber(new Date(2027, 0, 4), '2027-01-04')).toBe(1);
+    expect(getStudyWeekNumber(new Date(2027, 0, 18), '2027-01-04')).toBe(3);
+    expect(getStudyWeekNumber(new Date(2026, 11, 28), '2027-01-04')).toBe(0);
+    expect(getStudyWeekNumber(new Date(2027, 0, 4), '')).toBeNull();
+  });
+
+  it('computes exam countdown days accurately', () => {
+    const today = new Date(2026, 11, 8, 18, 0);
+    expect(getExamDaysRemaining('2026-12-08', today)).toBe(0);
+    expect(getExamDaysRemaining('2026-12-11', today)).toBe(3);
+    expect(getExamDaysRemaining('2026-12-07', today)).toBe(-1);
   });
 
   it('clamps start period so duration never exceeds period 10', () => {

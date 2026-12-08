@@ -24,6 +24,8 @@ interface HelpSheetProps {
   onClose: () => void;
   creditsPerCourse: number;
   onChangeCreditsPerCourse: (credits: number) => void;
+  semesterStartDate: string;
+  onChangeSemesterStartDate: (date: string) => void;
   themeMode: ThemeMode;
   onChangeThemeMode: (mode: ThemeMode) => void;
   backupData: AppBackupData;
@@ -44,6 +46,8 @@ export function HelpSheet({
   onClose,
   creditsPerCourse,
   onChangeCreditsPerCourse,
+  semesterStartDate,
+  onChangeSemesterStartDate,
   themeMode,
   onChangeThemeMode,
   backupData,
@@ -277,6 +281,37 @@ export function HelpSheet({
               <span>{statusMsg.text}</span>
             </div>
           )}
+        </div>
+
+        {/* Semester Start Date (Study Week 1) */}
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-subtle)] px-3.5 py-3">
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-[var(--ink)]">
+              Ngày bắt đầu học kỳ (Tuần 1)
+            </div>
+            <div className="text-[11.5px] text-[var(--ink-secondary)]">
+              Tự tính Tuần 1–15 trên Thời khóa biểu
+            </div>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <input
+              type="date"
+              aria-label="Ngày bắt đầu học kỳ"
+              value={semesterStartDate}
+              onChange={(e) => onChangeSemesterStartDate(e.target.value)}
+              className="rounded-lg bg-[var(--surface-elevated)] border border-[var(--border-input)] px-2 py-1.5 text-[12px] font-semibold text-[var(--ink)] tabular-nums outline-none"
+            />
+            {semesterStartDate && (
+              <button
+                type="button"
+                onClick={() => onChangeSemesterStartDate('')}
+                aria-label="Xóa ngày bắt đầu học kỳ"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Credits per course setting */}
