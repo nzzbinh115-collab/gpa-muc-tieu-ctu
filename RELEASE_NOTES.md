@@ -1,6 +1,3 @@
-- Chèn dải ngăn cách "Nghỉ trưa · 11:30 – 13:30" rõ ràng giữa Tiết 5 và Tiết 6 trên lưới Thời khóa biểu.
-- Sửa chuẩn khung giờ Tiết 4 CTU thành 09:50–10:40 (Tiết 5: 10:40–11:30) đồng bộ cả trong app và Widget.
-- Phòng học hiển thị trọn bề ngang không cắt mã tòa nhà (vd TT06KH, TT01KH); dời dấu chấm ghi chú tuần lên góc trên-phải.
-- Thêm đếm Tuần học 1–15 trên thanh chuyển tuần (cài Ngày bắt đầu học kỳ trong Cài đặt ?).
-- Chạm vào buổi học mở thẻ Xem nhanh (tên môn, mã HP, giờ, phòng, ghi chú đổi phòng theo tuần) kèm nút Chỉnh sửa.
-- Thêm mục Lịch thi ngay dưới lưới TKB (có đếm ngược số ngày, gợi ý môn CTĐT và tự động sao lưu cùng file .json).
+- Sửa lỗi ghost-click trên Android WebView: chạm vào bất kỳ vị trí nào trên mọi buổi học đều mở thẻ Xem nhanh ổn định.
+- Cột Tiết hiển thị đủ giờ vào – giờ ra cho từng tiết (thấy rõ khoảng ra chơi 10 phút) và in thêm khung giờ buổi học (vd 07:00–08:40) ngay bên trong các khối từ 2 tiết trở lên.
+- Tô đậm & làm nổi bật khung Lịch thi (đặc biệt ngày thi / tuần có lịch thi sẽ hiện dải nhắc nổi bật và đánh dấu THI ngay trên cột ngày của lưới TKB).

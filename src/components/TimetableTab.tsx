@@ -4,6 +4,7 @@ import {
   clampStartPeriod,
   CTU_PERIODS,
   DAY_LABELS,
+  formatPeriodTimeRange,
   getStudyWeekNumber,
   getTodayVnDay,
   hasScheduleConflict,
@@ -96,6 +97,13 @@ function getWeekDates(weekOffset: number): {
   return { monday, datesByDay, monthYearLabel, rangeLabel };
 }
 
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 function isSameCalendarDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -157,6 +165,30 @@ export function TimetableTab({
     () => getStudyWeekNumber(weekInfo.monday, semesterStartDate),
     [weekInfo.monday, semesterStartDate]
   );
+
+  // Tìm các lịch thi rơi vào đúng tuần đang xem (để tô đậm cột ngày thi & hiện dải nhắc nổi bật)
+  const weekExamsByDay = useMemo(() => {
+    const map = new Map<2 | 3 | 4 | 5 | 6 | 7 | 8, ExamRecord[]>();
+    const allDays: (2 | 3 | 4 | 5 | 6 | 7 | 8)[] = [2, 3, 4, 5, 6, 7, 8];
+    for (const d of allDays) {
+      const iso = toIsoDate(weekInfo.datesByDay[d]);
+      const matched = exams.filter((ex) => ex.date === iso);
+      if (matched.length > 0) {
+        map.set(d, matched);
+      }
+    }
+    return map;
+  }, [exams, weekInfo.datesByDay]);
+
+  const weekExamsFlat = useMemo(() => {
+    const list: { day: 2 | 3 | 4 | 5 | 6 | 7 | 8; exam: ExamRecord }[] = [];
+    for (const [d, exs] of weekExamsByDay.entries()) {
+      for (const exam of exs) {
+        list.push({ day: d, exam });
+      }
+    }
+    return list;
+  }, [weekExamsByDay]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -287,7 +319,13 @@ export function TimetableTab({
       });
     };
 
-    const onTouchEnd = () => handleGlobalEnd(false);
+    const onTouchEnd = (e: TouchEvent) => {
+      // Chặn cú ghost-click tổng hợp của Android WebView khi kết thúc chạm vào thẻ môn
+      if ((pointerOriginRef.current || dragStateRef.current) && e.cancelable) {
+        e.preventDefault();
+      }
+      handleGlobalEnd(false);
+    };
     const onTouchCancel = () => handleGlobalEnd(true);
 
     const onMouseMove = (e: MouseEvent) => {
@@ -477,13 +515,42 @@ export function TimetableTab({
         </div>
       )}
 
+      {/* Highlighted Exam Banner for the currently viewed week */}
+      {weekExamsFlat.length > 0 && (
+        <div className="rounded-xl border-2 border-[var(--red-strong)] bg-[var(--red-bg)] px-3.5 py-2.5 space-y-1">
+          <div className="text-[11px] font-bold uppercase tracking-[0.03em] text-[var(--red-ink)]">
+            Lịch thi trong tuần này
+          </div>
+          {weekExamsFlat.map(({ day, exam }) => {
+            const dObj = weekInfo.datesByDay[day];
+            const dateShort = `${String(dObj.getDate()).padStart(2, '0')}/${String(
+              dObj.getMonth() + 1
+            ).padStart(2, '0')}`;
+            return (
+              <div
+                key={exam.id}
+                className="flex items-baseline justify-between gap-2 text-[12.5px] font-bold text-[var(--ink)] tabular-nums"
+              >
+                <span className="truncate">
+                  {DAY_LABELS[day].short} ({dateShort}) · {exam.name}
+                </span>
+                <span className="shrink-0 text-[12px] text-[var(--red-ink)]">
+                  {exam.time || exam.type}
+                  {exam.room ? ` · ${exam.room}` : ''}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {/* Timetable Grid Container */}
       <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--surface)]">
         {/* Day + Date Header Row */}
         <div
           className="grid border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
           style={{
-            gridTemplateColumns: `38px repeat(${days.length}, minmax(0, 1fr))`,
+            gridTemplateColumns: `42px repeat(${days.length}, minmax(0, 1fr))`,
           }}
         >
           <div className="flex items-center justify-center py-2 text-[10px] font-semibold text-[var(--ink-muted)]">
@@ -492,27 +559,41 @@ export function TimetableTab({
           {days.map((d) => {
             const dateObj = weekInfo.datesByDay[d];
             const isToday = isSameCalendarDay(dateObj, todayDate);
+            const hasExamOnDay = weekExamsByDay.has(d);
             return (
               <div
                 key={d}
-                className="flex flex-col items-center justify-center py-1.5 border-l border-[var(--border-subtle)] tabular-nums"
+                className={`flex flex-col items-center justify-center py-1.5 border-l border-[var(--border-subtle)] tabular-nums ${
+                  hasExamOnDay ? 'bg-[var(--red-bg)]' : ''
+                }`}
               >
                 <span
                   className={`text-[10.5px] font-semibold leading-none ${
-                    isToday ? 'text-[var(--ink)]' : 'text-[var(--ink-secondary)]'
+                    hasExamOnDay
+                      ? 'text-[var(--red-ink)] font-bold'
+                      : isToday
+                        ? 'text-[var(--ink)]'
+                        : 'text-[var(--ink-secondary)]'
                   }`}
                 >
                   {DAY_LABELS[d].short}
                 </span>
                 <span
                   className={`mt-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none ${
-                    isToday
-                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
-                      : 'text-[var(--ink-muted)]'
+                    hasExamOnDay
+                      ? 'bg-[var(--red-strong)] text-white'
+                      : isToday
+                        ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                        : 'text-[var(--ink-muted)]'
                   }`}
                 >
                   {dateObj.getDate()}
                 </span>
+                {hasExamOnDay && (
+                  <span className="mt-0.5 text-[8.5px] font-bold tracking-[0.03em] text-[var(--red-ink)] leading-none">
+                    THI
+                  </span>
+                )}
               </div>
             );
           })}
@@ -522,22 +603,25 @@ export function TimetableTab({
         <div
           className="grid"
           style={{
-            gridTemplateColumns: `38px minmax(0, 1fr)`,
+            gridTemplateColumns: `42px minmax(0, 1fr)`,
           }}
         >
-          {/* Left Period Axis (1..5, Lunch gap, 6..10) */}
+          {/* Left Period Axis (1..5, Lunch gap, 6..10) with Start & End times */}
           <div className="bg-[var(--surface-subtle)]">
             {morningPeriods.map((slot) => (
               <div
                 key={slot.period}
                 style={{ height: `${ROW_HEIGHT}px` }}
-                className="flex flex-col items-center justify-center border-b border-[var(--border-subtle)] tabular-nums"
+                className="flex flex-col items-center justify-between py-1 border-b border-[var(--border-subtle)] tabular-nums"
               >
-                <span className="text-[12px] font-bold text-[var(--ink)] leading-none">
+                <span className="text-[8.5px] text-[var(--ink-muted)] leading-none">
+                  {slot.start}
+                </span>
+                <span className="text-[11.5px] font-bold text-[var(--ink)] leading-none">
                   {slot.period}
                 </span>
-                <span className="mt-0.5 text-[9px] text-[var(--ink-muted)] leading-none">
-                  {slot.start}
+                <span className="text-[8.5px] text-[var(--ink-muted)] opacity-75 leading-none">
+                  {slot.end}
                 </span>
               </div>
             ))}
@@ -554,13 +638,16 @@ export function TimetableTab({
               <div
                 key={slot.period}
                 style={{ height: `${ROW_HEIGHT}px` }}
-                className="flex flex-col items-center justify-center border-b border-[var(--border-subtle)] tabular-nums"
+                className="flex flex-col items-center justify-between py-1 border-b border-[var(--border-subtle)] tabular-nums"
               >
-                <span className="text-[12px] font-bold text-[var(--ink)] leading-none">
+                <span className="text-[8.5px] text-[var(--ink-muted)] leading-none">
+                  {slot.start}
+                </span>
+                <span className="text-[11.5px] font-bold text-[var(--ink)] leading-none">
                   {slot.period}
                 </span>
-                <span className="mt-0.5 text-[9px] text-[var(--ink-muted)] leading-none">
-                  {slot.start}
+                <span className="text-[8.5px] text-[var(--ink-muted)] opacity-75 leading-none">
+                  {slot.end}
                 </span>
               </div>
             ))}
@@ -718,12 +805,19 @@ export function TimetableTab({
                     </div>
                   </div>
 
-                  {/* Full-width room label (never truncated by dot) */}
-                  {session.room && (
-                    <div className="mt-0.5 w-full text-[9px] font-semibold leading-tight opacity-95 tabular-nums break-all">
-                      {session.room}
-                    </div>
-                  )}
+                  {/* Session time range (for >= 2 periods) + Full-width room label */}
+                  <div className="mt-0.5 w-full space-y-0.5">
+                    {session.periodCount >= 2 && (
+                      <div className="w-full text-[8.5px] font-medium leading-none opacity-85 tabular-nums truncate">
+                        {formatPeriodTimeRange(session.startPeriod, session.periodCount)}
+                      </div>
+                    )}
+                    {session.room && (
+                      <div className="w-full text-[9px] font-semibold leading-tight opacity-95 tabular-nums break-all">
+                        {session.room}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}

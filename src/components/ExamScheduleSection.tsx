@@ -351,66 +351,84 @@ export function ExamScheduleSection({ exams, setExams }: ExamScheduleSectionProp
               {sortedExams.map((exam) => {
                 const daysLeft = getExamDaysRemaining(exam.date);
                 const isPast = daysLeft !== null && daysLeft < 0;
+                const isToday = daysLeft === 0;
+                const isSoon = daysLeft !== null && daysLeft > 0 && daysLeft <= 3;
                 const badgeText =
                   daysLeft === null
                     ? ''
                     : daysLeft < 0
                       ? 'Đã thi'
                       : daysLeft === 0
-                        ? 'Hôm nay'
+                        ? 'THI HÔM NAY'
                         : daysLeft === 1
-                          ? 'Ngày mai'
+                          ? 'THI NGÀY MAI'
                           : `Còn ${daysLeft} ngày`;
 
                 return (
                   <div
                     key={exam.id}
-                    className={`flex items-start justify-between gap-2 rounded-xl bg-[var(--surface-subtle)] px-3 py-2.5 ${
-                      isPast ? 'opacity-60' : ''
+                    className={`flex items-start justify-between gap-2 rounded-xl px-3.5 py-3 transition-colors ${
+                      isPast
+                        ? 'bg-[var(--surface-subtle)] opacity-55'
+                        : isToday
+                          ? 'bg-[var(--red-bg)] border-2 border-[var(--red-strong)]'
+                          : isSoon
+                            ? 'bg-[var(--amber-bg)] border-[1.5px] border-[var(--amber-ink)]/70'
+                            : 'bg-[var(--surface-elevated)] border border-[var(--border-input)]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap tabular-nums">
                         <span
-                          className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold ${
+                          className={`rounded-md px-2 py-0.5 text-[10.5px] font-bold tracking-[0.01em] ${
                             isPast
                               ? 'bg-[var(--surface-pill)] text-[var(--ink-muted)]'
-                              : daysLeft !== null && daysLeft <= 3
-                                ? 'bg-[var(--red-bg)] text-[var(--red-ink)]'
-                                : 'bg-[var(--green-bg)] text-[var(--green-ink)]'
+                              : isToday
+                                ? 'bg-[var(--red-strong)] text-white'
+                                : isSoon
+                                  ? 'bg-[var(--amber-ink)] text-white'
+                                  : 'bg-[var(--green-bg)] text-[var(--green-ink)]'
                           }`}
                         >
                           {badgeText}
                         </span>
-                        <span className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-secondary)]">
+                        <span className="rounded bg-[var(--surface-pill)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-strong)]">
                           {exam.type}
                         </span>
                         {exam.code && (
-                          <span className="text-[10.5px] font-bold text-[var(--ink-muted)]">
+                          <span className="text-[11px] font-bold text-[var(--ink-secondary)]">
                             {exam.code}
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-1 text-[13.5px] font-bold text-[var(--ink)] leading-snug">
+                      <div className="mt-1.5 text-[14.5px] font-bold text-[var(--ink)] leading-snug">
                         {exam.name}
                       </div>
 
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-[var(--ink-secondary)] tabular-nums">
-                        <span>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] tabular-nums">
+                        <span
+                          className={`font-bold ${
+                            isToday
+                              ? 'text-[var(--red-ink)]'
+                              : isPast
+                                ? 'text-[var(--ink-muted)]'
+                                : 'text-[var(--ink)]'
+                          }`}
+                        >
                           {formatDateVi(exam.date)}
                           {exam.time ? ` · ${exam.time}` : ''}
                         </span>
                         {exam.room && (
-                          <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--ink-strong)]">
-                            <MapPin className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[var(--ink)]">
+                            <MapPin className="h-3.5 w-3.5" />
                             {exam.room}
                           </span>
                         )}
                       </div>
 
                       {exam.note && (
-                        <div className="mt-0.5 text-[11.5px] text-[var(--ink-muted)]">
+                        <div className="mt-1 text-[12px] text-[var(--ink-secondary)]">
                           {exam.note}
                         </div>
                       )}

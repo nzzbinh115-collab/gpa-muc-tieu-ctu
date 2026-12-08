@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { CalendarClock, MapPin, NotebookText, Pencil, User, X } from 'lucide-react';
 import {
   DAY_LABELS,
@@ -20,8 +20,11 @@ export function TimetableDetailSheet({
   onClose,
   onEdit,
 }: TimetableDetailSheetProps) {
+  const openedAtRef = useRef<number>(0);
+
   useEffect(() => {
     if (!session) return;
+    openedAtRef.current = Date.now();
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
@@ -36,6 +39,12 @@ export function TimetableDetailSheet({
 
   if (!session) return null;
 
+  const handleBackdropClick = () => {
+    // Chống ghost-click từ Android WebView ngay sau touchend
+    if (Date.now() - openedAtRef.current < 280) return;
+    onClose();
+  };
+
   const palette = TIMETABLE_COLOR_MAP[session.color] ?? TIMETABLE_COLOR_MAP.blue;
   const endPeriod = session.startPeriod + session.periodCount - 1;
   const periodLabel =
@@ -47,7 +56,7 @@ export function TimetableDetailSheet({
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 transition-opacity duration-200 sm:items-center"
-      onClick={onClose}
+      onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
       aria-label="Chi tiết buổi học"
