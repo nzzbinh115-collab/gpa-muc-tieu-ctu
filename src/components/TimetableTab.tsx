@@ -4,7 +4,6 @@ import {
   clampStartPeriod,
   CTU_PERIODS,
   DAY_LABELS,
-  formatPeriodTimeRange,
   getStudyWeekNumber,
   getTodayVnDay,
   hasScheduleConflict,
@@ -13,6 +12,7 @@ import {
   type ExamRecord,
   type TimetableSession,
 } from '../lib/timetable';
+import { normalizeVietnamese } from '../data/vlktCurriculum';
 import { TimetableEditSheet } from './TimetableEditSheet';
 import { TimetableDetailSheet } from './TimetableDetailSheet';
 import { ExamScheduleSection } from './ExamScheduleSection';
@@ -110,6 +110,15 @@ function isSameCalendarDay(a: Date, b: Date): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
+}
+
+function sessionMatchesExam(session: TimetableSession, exam: ExamRecord): boolean {
+  const sCode = session.code.trim().toUpperCase();
+  const eCode = exam.code.trim().toUpperCase();
+  if (sCode && eCode && sCode === eCode) return true;
+  const sName = normalizeVietnamese(session.name);
+  const eName = normalizeVietnamese(exam.name);
+  return Boolean(sName && eName && sName === eName);
 }
 
 export function TimetableTab({
@@ -751,6 +760,15 @@ export function TimetableTab({
               const palette =
                 TIMETABLE_COLOR_MAP[session.color] ?? TIMETABLE_COLOR_MAP.blue;
               const isDraggingThis = dragState?.session.id === session.id;
+              const dayExams = weekExamsByDay.get(session.dayOfWeek) ?? [];
+              const isExamSession = dayExams.some((ex) =>
+                sessionMatchesExam(session, ex)
+              );
+              const startSlot = CTU_PERIODS[session.startPeriod - 1];
+              const endSlot =
+                CTU_PERIODS[
+                  Math.min(10, session.startPeriod + session.periodCount - 1) - 1
+                ];
 
               return (
                 <div
@@ -774,11 +792,17 @@ export function TimetableTab({
                     height: `${getSessionHeightPx(session.startPeriod, session.periodCount) - 4}px`,
                     backgroundColor: isDark ? palette.darkBg : palette.lightBg,
                     color: isDark ? palette.darkText : palette.lightText,
-                    borderColor: isDark ? palette.darkBorder : palette.lightBorder,
+                    borderColor: isExamSession
+                      ? 'var(--red-strong)'
+                      : isDark
+                        ? palette.darkBorder
+                        : palette.lightBorder,
                   }}
-                  className={`touch-none absolute z-10 overflow-hidden rounded-lg border px-1 py-1 flex flex-col justify-between cursor-grab select-none transition-opacity ${
-                    isDraggingThis ? 'opacity-30' : 'active:brightness-95'
-                  }`}
+                  className={`touch-none absolute z-10 overflow-hidden rounded-lg px-1 py-1 flex flex-col justify-between cursor-grab select-none transition-opacity ${
+                    isExamSession
+                      ? 'border-2 ring-1 ring-[var(--red-strong)]/50'
+                      : 'border'
+                  } ${isDraggingThis ? 'opacity-30' : 'active:brightness-95'}`}
                 >
                   {/* Week note indicator dot moved cleanly to top-right corner */}
                   {session.weekNote && (
@@ -797,7 +821,7 @@ export function TimetableTab({
                           : session.periodCount === 2
                             ? 'text-[10px] line-clamp-4'
                             : session.periodCount === 3
-                              ? 'text-[10.5px] line-clamp-6'
+                              ? 'text-[10.5px] line-clamp-5'
                               : 'text-[11px]'
                       }`}
                     >
@@ -805,11 +829,12 @@ export function TimetableTab({
                     </div>
                   </div>
 
-                  {/* Session time range (only for >= 3 periods to keep 1–2 period cards clean) + Full-width room label */}
+                  {/* Session time range (2 compact lines for >= 3 periods, never truncated) + Full-width room label */}
                   <div className="mt-0.5 w-full space-y-0.5">
-                    {session.periodCount >= 3 && (
-                      <div className="w-full text-[8.5px] font-medium leading-none opacity-85 tabular-nums truncate">
-                        {formatPeriodTimeRange(session.startPeriod, session.periodCount)}
+                    {session.periodCount >= 3 && startSlot && endSlot && (
+                      <div className="w-full text-[8.5px] font-medium leading-[1.15] opacity-85 tabular-nums">
+                        <div>{startSlot.start}</div>
+                        <div>–{endSlot.end}</div>
                       </div>
                     )}
                     {session.room && (
