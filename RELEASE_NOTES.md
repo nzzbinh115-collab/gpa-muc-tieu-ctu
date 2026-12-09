@@ -1,2 +1,1 @@
-- In đậm viền đỏ nổi bật trực tiếp lên đúng khối môn thi vào ngày thi trên lưới Thời khóa biểu.
-- Tách khung giờ trong các buổi từ 3 tiết trở lên thành 2 dòng gọn (vd 07:00 / –09:40) để hiển thị đủ số, không bị khuất hay cắt dấu "...".
+- Bỏ tô đỏ và nhãn "THI" trên đầu cột ngày ở lưới Thời khóa biểu để tránh nhầm cả ngày đều thi; giữ nguyên viền đỏ nổi bật quanh đúng khối môn thi và banner "LỊCH THI TRONG TUẦN NÀY".

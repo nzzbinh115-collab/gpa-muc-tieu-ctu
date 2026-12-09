@@ -568,41 +568,27 @@ export function TimetableTab({
           {days.map((d) => {
             const dateObj = weekInfo.datesByDay[d];
             const isToday = isSameCalendarDay(dateObj, todayDate);
-            const hasExamOnDay = weekExamsByDay.has(d);
             return (
               <div
                 key={d}
-                className={`flex flex-col items-center justify-center py-1.5 border-l border-[var(--border-subtle)] tabular-nums ${
-                  hasExamOnDay ? 'bg-[var(--red-bg)]' : ''
-                }`}
+                className="flex flex-col items-center justify-center py-1.5 border-l border-[var(--border-subtle)] tabular-nums"
               >
                 <span
                   className={`text-[10.5px] font-semibold leading-none ${
-                    hasExamOnDay
-                      ? 'text-[var(--red-ink)] font-bold'
-                      : isToday
-                        ? 'text-[var(--ink)]'
-                        : 'text-[var(--ink-secondary)]'
+                    isToday ? 'text-[var(--ink)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
                   {DAY_LABELS[d].short}
                 </span>
                 <span
                   className={`mt-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none ${
-                    hasExamOnDay
-                      ? 'bg-[var(--red-strong)] text-white'
-                      : isToday
-                        ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
-                        : 'text-[var(--ink-muted)]'
+                    isToday
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                      : 'text-[var(--ink-muted)]'
                   }`}
                 >
                   {dateObj.getDate()}
                 </span>
-                {hasExamOnDay && (
-                  <span className="mt-0.5 text-[8.5px] font-bold tracking-[0.03em] text-[var(--red-ink)] leading-none">
-                    THI
-                  </span>
-                )}
               </div>
             );
           })}
