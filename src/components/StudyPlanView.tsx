@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BellOff,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Layers,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -14,11 +14,13 @@ import {
 } from 'lucide-react';
 import {
   buildSample11TermPlan,
-  detectPlannedSemesterCycle,
   evaluateStudyPlan,
   findCurriculumCourse,
-  getSuggestedTermCycle,
+  formatPlannedSemesterTitle,
+  inferBaseAcademicYear,
   normalizeCourseCode,
+  parsePlannedSemesterOrder,
+  sortPlannedSemesters,
   type PlannedCourse,
   type PlannedCourseEvaluation,
   type PlannedSemester,
@@ -52,7 +54,7 @@ interface CardPalette {
   darkBorder: string;
 }
 
-// Tách hẳn màu nhóm kiến thức (tránh vàng/cam) để nhường viền vàng/hổ phách riêng cho cảnh báo
+// Màu phân nhóm kiến thức (tránh vàng/cam) để nhường viền hổ phách cho cảnh báo tiên quyết/song hành
 const GROUP_PALETTES: Record<KnowledgePaletteKey, CardPalette> = {
   DC: {
     label: 'Đại cương',
@@ -105,13 +107,6 @@ function getCoursePaletteKey(code: string): KnowledgePaletteKey {
   return 'DC';
 }
 
-function getCycleShortLabel(cycle: 1 | 2 | 3 | null): string | null {
-  if (cycle === 1) return 'HK1';
-  if (cycle === 2) return 'HK2';
-  if (cycle === 3) return 'Hè';
-  return null;
-}
-
 const LONG_PRESS_MS = 220;
 const MOVE_CANCEL_THRESHOLD = 12;
 
@@ -126,7 +121,15 @@ interface DragCardState {
 interface QuickViewState {
   semId: string;
   semTitle: string;
-  courseEval: PlannedCourseEvaluation;
+  courseId: string;
+}
+
+interface TermSheetState {
+  mode: 'add' | 'edit';
+  semId?: string;
+  term: 1 | 2 | 3;
+  academicYear: string;
+  note: string;
 }
 
 export function StudyPlanView({
@@ -136,12 +139,13 @@ export function StudyPlanView({
   isDark,
 }: StudyPlanViewProps) {
   const [showGroups, setShowGroups] = useState(false);
-  const [addingTerm, setAddingTerm] = useState(false);
-  const [newTermTitle, setNewTermTitle] = useState('');
-  const [newTermCycle, setNewTermCycle] = useState<1 | 2 | 3 | undefined>(undefined);
   const [confirmLoadSample, setConfirmLoadSample] = useState(false);
 
-  // Quick-view sheet state (on tap)
+  // Add / Edit Semester modal sheet
+  const [termSheet, setTermSheet] = useState<TermSheetState | null>(null);
+  const termSheetOpenedAtRef = useRef<number>(0);
+
+  // Quick-view course sheet state (on tap)
   const [quickView, setQuickView] = useState<QuickViewState | null>(null);
   const quickViewOpenedAtRef = useRef<number>(0);
 
@@ -174,6 +178,20 @@ export function StudyPlanView({
   const planRef = useRef(plan);
   planRef.current = plan;
 
+  const baseYear = useMemo(
+    () => inferBaseAcademicYear(transcriptSemesters),
+    [transcriptSemesters]
+  );
+
+  const yearPresets = useMemo(() => {
+    const list: string[] = [];
+    for (let i = -1; i <= 5; i++) {
+      const y = baseYear + i;
+      list.push(`${y}-${y + 1}`);
+    }
+    return list;
+  }, [baseYear]);
+
   const summary = useMemo(
     () => evaluateStudyPlan(plan, transcriptSemesters),
     [plan, transcriptSemesters]
@@ -194,12 +212,25 @@ export function StudyPlanView({
     () => plan.find((s) => s.id === pickerSemId) ?? null,
     [plan, pickerSemId]
   );
-  const pickerSemCycle = useMemo(
-    () => (pickerSem ? detectPlannedSemesterCycle(pickerSem) : null),
-    [pickerSem]
-  );
 
-  // Smart-prioritized course picker: hide completed & placed, prioritize missing required + matching term cycle
+  // Live lookup for Quick-View course (so toggling ignoreWarnings updates immediately!)
+  const activeQuickView = useMemo(() => {
+    if (!quickView) return null;
+    const semEval = summary.semesters.find(
+      (s) => s.semester.id === quickView.semId
+    );
+    const courseEval = semEval?.courses.find(
+      (c) => c.course.id === quickView.courseId
+    );
+    if (!semEval || !courseEval) return null;
+    return {
+      semId: semEval.semester.id,
+      semTitle: semEval.semester.title,
+      courseEval,
+    };
+  }, [quickView, summary.semesters]);
+
+  // Course picker: hide completed & already-placed, prioritize missing required courses
   const pickerCourses = useMemo(() => {
     if (pickerFilter === 'custom' || !pickerSem) return [];
     const q = normalizeVietnamese(pickerQuery);
@@ -222,24 +253,13 @@ export function StudyPlanView({
       );
     });
 
-    const scored = filtered.map((c) => {
-      const cCycle = getSuggestedTermCycle(c.suggestedTerm);
-      const matchesCycle = pickerSemCycle !== null && cCycle === pickerSemCycle;
-      let priority = 0;
-      if (c.isRequired && matchesCycle) priority = 4;
-      else if (c.isRequired) priority = 3;
-      else if (matchesCycle) priority = 2;
-      else priority = 1;
-      return { course: c, matchesCycle, priority };
+    filtered.sort((a, b) => {
+      if (a.isRequired !== b.isRequired) return a.isRequired ? -1 : 1;
+      return (a.suggestedTerm ?? 99) - (b.suggestedTerm ?? 99);
     });
 
-    scored.sort((a, b) => {
-      if (b.priority !== a.priority) return b.priority - a.priority;
-      return (a.course.suggestedTerm ?? 99) - (b.course.suggestedTerm ?? 99);
-    });
-
-    return scored.slice(0, 35);
-  }, [pickerFilter, pickerQuery, pickerSem, pickerSemCycle, summary.completedCodes, plannedCodeSet]);
+    return filtered.slice(0, 35);
+  }, [pickerFilter, pickerQuery, pickerSem, summary.completedCodes, plannedCodeSet]);
 
   const completedPct = Math.min(
     100,
@@ -407,7 +427,7 @@ export function StudyPlanView({
         setQuickView({
           semId: origin.semId,
           semTitle: origin.semTitle,
-          courseEval: origin.courseEval,
+          courseId: origin.courseEval.course.id,
         });
       }
     };
@@ -422,7 +442,6 @@ export function StudyPlanView({
     };
 
     const onTouchEnd = (e: TouchEvent) => {
-      // Chặn ghost-click tổng hợp của Android WebView khi nhả tay khỏi thẻ môn
       if ((pointerOriginRef.current || dragStateRef.current) && e.cancelable) {
         e.preventDefault();
       }
@@ -494,48 +513,134 @@ export function StudyPlanView({
     }, LONG_PRESS_MS);
   };
 
+  const scrollColumnIntoView = (semId: string) => {
+    window.setTimeout(() => {
+      const el = colRefs.current.get(semId);
+      if (el) {
+        el.scrollIntoView({
+          behavior: 'smooth',
+          inline: 'center',
+          block: 'nearest',
+        });
+      }
+    }, 80);
+  };
+
   const handleLoadSample = () => {
     const sample = buildSample11TermPlan(transcriptSemesters);
     setPlan(sample);
     setConfirmLoadSample(false);
   };
 
-  const handleAddTerm = () => {
-    const title = newTermTitle.trim() || `HK dự kiến ${plan.length + 1}`;
-    const created: PlannedSemester = {
-      id: `plan-sem-${Date.now()}`,
-      title,
-      termCycle: newTermCycle,
-      courses: [],
-    };
-    setPlan([...plan, created]);
-    setNewTermTitle('');
-    setNewTermCycle(undefined);
-    setAddingTerm(false);
-    // Scroll to the newly added column on right
-    window.setTimeout(() => {
-      if (boardRef.current) {
-        boardRef.current.scrollTo({
-          left: boardRef.current.scrollWidth,
-          behavior: 'smooth',
-        });
+  const openAddTermSheet = () => {
+    // Gợi ý kỳ tiếp theo sau kỳ cuối cùng hiện tại
+    let nextTerm: 1 | 2 | 3 = 1;
+    let nextYear = `${baseYear}-${baseYear + 1}`;
+    if (summary.semesters.length > 0) {
+      const last = summary.semesters[summary.semesters.length - 1].semester;
+      const ord = parsePlannedSemesterOrder(last, baseYear);
+      if (ord.hasExplicitOrder) {
+        if (ord.term === 1) {
+          nextTerm = 2;
+          nextYear = `${ord.year}-${ord.year + 1}`;
+        } else if (ord.term === 2) {
+          nextTerm = 3;
+          nextYear = `${ord.year}-${ord.year + 1}`;
+        } else {
+          nextTerm = 1;
+          nextYear = `${ord.year + 1}-${ord.year + 2}`;
+        }
       }
-    }, 60);
+    }
+    termSheetOpenedAtRef.current = Date.now();
+    setTermSheet({
+      mode: 'add',
+      term: nextTerm,
+      academicYear: nextYear,
+      note: '',
+    });
+  };
+
+  const openEditTermSheet = (sem: PlannedSemester) => {
+    const ord = parsePlannedSemesterOrder(sem, baseYear);
+    const parsedYear = ord.hasExplicitOrder
+      ? `${ord.year}-${ord.year + 1}`
+      : `${baseYear}-${baseYear + 1}`;
+    const parsedTerm: 1 | 2 | 3 =
+      ord.term === 1 || ord.term === 2 || ord.term === 3 ? ord.term : 1;
+    const noteMatch = sem.title.match(/\(([^)]+)\)\s*$/);
+
+    termSheetOpenedAtRef.current = Date.now();
+    setTermSheet({
+      mode: 'edit',
+      semId: sem.id,
+      term: parsedTerm,
+      academicYear: sem.academicYear || parsedYear,
+      note: noteMatch ? noteMatch[1] : '',
+    });
+  };
+
+  const handleSaveTermSheet = () => {
+    if (!termSheet) return;
+    const cleanYear = termSheet.academicYear.trim() || `${baseYear}-${baseYear + 1}`;
+    const title = formatPlannedSemesterTitle(
+      termSheet.term,
+      cleanYear,
+      termSheet.note
+    );
+
+    if (termSheet.mode === 'add') {
+      const id = `plan-sem-${Date.now()}`;
+      const created: PlannedSemester = {
+        id,
+        title,
+        academicYear: cleanYear,
+        term: termSheet.term,
+        courses: [],
+      };
+      setPlan(sortPlannedSemesters([...plan, created], baseYear));
+      setTermSheet(null);
+      scrollColumnIntoView(id);
+    } else if (termSheet.semId) {
+      const targetId = termSheet.semId;
+      const updated = plan.map((s) =>
+        s.id === targetId
+          ? {
+              ...s,
+              title,
+              academicYear: cleanYear,
+              term: termSheet.term,
+            }
+          : s
+      );
+      setPlan(sortPlannedSemesters(updated, baseYear));
+      setTermSheet(null);
+      scrollColumnIntoView(targetId);
+    }
   };
 
   const handleDeleteTerm = (semId: string) => {
     setPlan(plan.filter((s) => s.id !== semId));
     if (pickerSemId === semId) setPickerSemId(null);
     if (quickView?.semId === semId) setQuickView(null);
+    setTermSheet(null);
   };
 
-  const handleMoveTermOrder = (idx: number, delta: -1 | 1) => {
-    const targetIdx = idx + delta;
-    if (targetIdx < 0 || targetIdx >= plan.length) return;
-    const next = [...plan];
-    const [moved] = next.splice(idx, 1);
-    next.splice(targetIdx, 0, moved);
-    setPlan(next);
+  const handleToggleIgnoreWarnings = (semId: string, courseId: string) => {
+    setPlan(
+      plan.map((s) =>
+        s.id === semId
+          ? {
+              ...s,
+              courses: s.courses.map((c) =>
+                c.id === courseId
+                  ? { ...c, ignoreWarnings: !c.ignoreWarnings }
+                  : c
+              ),
+            }
+          : s
+      )
+    );
   };
 
   const handleAddCurriculumCourse = (semId: string, c: CurriculumCourse) => {
@@ -634,7 +739,6 @@ export function StudyPlanView({
               </div>
             </div>
 
-            {/* Dual-segment compact bar */}
             <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--progress-track)]">
               <div
                 className="h-full bg-[var(--ink)] transition-all duration-300"
@@ -663,7 +767,6 @@ export function StudyPlanView({
             </div>
           </button>
 
-          {/* Expandable 7 Requirement Groups */}
           {showGroups && (
             <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
               {summary.groups.map((g) => {
@@ -707,16 +810,16 @@ export function StudyPlanView({
         </section>
       </div>
 
-      {/* TOOLBAR + INTERACTION HINT */}
+      {/* TOOLBAR */}
       <div className="px-4 flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="text-[13.5px] font-bold text-[var(--ink)]">
-            Lưới học kỳ ({plan.length})
+            Lưới học kỳ ({summary.semesters.length})
           </div>
           <p className="text-[11px] text-[var(--ink-secondary)] truncate">
             {dragState
               ? `Đang kéo "${formatCourseGridName(dragState.course.name)}" → ${hoveredTargetTitle}`
-              : 'Chạm xem & chuyển nhanh · Nhấn giữ kéo sang kỳ bên'}
+              : 'Chạm tiêu đề để sửa kỳ · Nhấn giữ thẻ để kéo môn'}
           </p>
         </div>
 
@@ -732,7 +835,7 @@ export function StudyPlanView({
           )}
           <button
             type="button"
-            onClick={() => setAddingTerm((prev) => !prev)}
+            onClick={openAddTermSheet}
             className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-bg)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -741,7 +844,7 @@ export function StudyPlanView({
         </div>
       </div>
 
-      {/* Color Legend (subtle single line) */}
+      {/* Color Legend */}
       {plan.length > 0 && (
         <div className="px-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--ink-muted)]">
           {(['DC', 'CSN', 'CN', 'ELECTIVE'] as const).map((k) => (
@@ -753,10 +856,12 @@ export function StudyPlanView({
               {GROUP_PALETTES[k].label}
             </span>
           ))}
-          <span className="inline-flex items-center gap-1 text-[var(--amber-ink)] font-medium">
-            <span className="h-2 w-2 rounded-xs border-[1.5px] border-[var(--amber-ink)]" />
-            Lưu ý
-          </span>
+          {summary.totalWarnings > 0 && (
+            <span className="inline-flex items-center gap-1 text-[var(--amber-ink)] font-medium">
+              <span className="h-2 w-2 rounded-xs border border-[var(--amber-ink)]" />
+              Tiên quyết
+            </span>
+          )}
         </div>
       )}
 
@@ -764,8 +869,8 @@ export function StudyPlanView({
       {confirmLoadSample && (
         <div className="mx-4 rounded-xl border border-[var(--border-input)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
           <p className="text-[12.5px] text-[var(--ink)] leading-relaxed">
-            Nạp lại <strong>lộ trình mẫu 11 học kỳ</strong> của CTU (tự động bỏ qua các
-            môn bạn đã hoàn thành ở Bảng điểm)? Kế hoạch dự kiến hiện tại sẽ được thay
+            Nạp lại <strong>lộ trình mẫu 11 học kỳ</strong> của CTU theo năm học thực tế
+            từ Bảng điểm (tự động bỏ qua các môn đã học)? Kế hoạch hiện tại sẽ được thay
             thế.
           </p>
           <div className="flex justify-end gap-2">
@@ -787,66 +892,8 @@ export function StudyPlanView({
         </div>
       )}
 
-      {/* Inline Add Term Form */}
-      {addingTerm && (
-        <div className="mx-4 rounded-xl border border-[var(--border-input)] bg-[var(--surface)] p-3 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={newTermTitle}
-              onChange={(e) => setNewTermTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleAddTerm();
-              }}
-              placeholder="Vd: HK1 · 2026–2027"
-              className="flex-1 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
-            />
-            <button
-              type="button"
-              onClick={handleAddTerm}
-              className="rounded-xl bg-[var(--accent-bg)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shrink-0"
-            >
-              Tạo
-            </button>
-            <button
-              type="button"
-              onClick={() => setAddingTerm(false)}
-              aria-label="Hủy"
-              className="text-[var(--ink-muted)] p-1"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5 text-[11px]">
-            <span className="text-[var(--ink-muted)]">Nhịp kỳ:</span>
-            {(
-              [
-                { val: undefined, label: 'Tự nhận' },
-                { val: 1 as const, label: 'HK1' },
-                { val: 2 as const, label: 'HK2' },
-                { val: 3 as const, label: 'HK3 (Hè)' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={String(opt.val)}
-                type="button"
-                onClick={() => setNewTermCycle(opt.val)}
-                className={`rounded-full px-2.5 py-0.5 font-semibold transition-colors ${
-                  newTermCycle === opt.val
-                    ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
-                    : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* EMPTY STATE */}
-      {plan.length === 0 && !addingTerm && (
+      {plan.length === 0 && (
         <div className="mx-4 rounded-2xl border border-dashed border-[var(--border-input)] px-5 py-7 text-center space-y-3">
           <Layers className="mx-auto h-7 w-7 text-[var(--ink-muted)]" />
           <div>
@@ -855,7 +902,7 @@ export function StudyPlanView({
             </p>
             <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
               Nạp nhanh lộ trình tham khảo 11 học kỳ (tự bỏ các môn đã học ở Bảng điểm)
-              rồi tự do kéo-thả môn giữa các kỳ, hoặc tự thêm từ đầu.
+              rồi tự do kéo-thả môn giữa các kỳ, hoặc tự thêm từng kỳ theo năm học.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -869,7 +916,7 @@ export function StudyPlanView({
             </button>
             <button
               type="button"
-              onClick={() => setAddingTerm(true)}
+              onClick={openAddTermSheet}
               className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-pill)] px-4 py-2 text-[12.5px] font-semibold text-[var(--ink)]"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -879,8 +926,8 @@ export function StudyPlanView({
         </div>
       )}
 
-      {/* HORIZONTAL KANBAN BOARD (2 full columns + peek of 3rd on mobile) */}
-      {plan.length > 0 && (
+      {/* HORIZONTAL KANBAN BOARD (auto-sorted chronologically) */}
+      {summary.semesters.length > 0 && (
         <div
           ref={boardRef}
           className={`flex items-start gap-2.5 overflow-x-auto px-4 pb-3 ${
@@ -888,9 +935,8 @@ export function StudyPlanView({
           }`}
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          {summary.semesters.map((semEval, idx) => {
+          {summary.semesters.map((semEval) => {
             const sem = semEval.semester;
-            const cycleLabel = getCycleShortLabel(detectPlannedSemesterCycle(sem));
             const isDropTarget =
               dragState !== null &&
               dragState.hoverSemId === sem.id &&
@@ -909,71 +955,33 @@ export function StudyPlanView({
                     : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)]'
                 }`}
               >
-                {/* Column Header */}
-                <div className="space-y-1">
+                {/* Clean Tappable Column Header (tap to rename / change term-year / delete) */}
+                <button
+                  type="button"
+                  onClick={() => openEditTermSheet(sem)}
+                  className="w-full text-left rounded-xl px-1 py-0.5 -mx-1 hover:bg-[var(--surface-elevated)]/60 active:scale-[0.99] transition-all"
+                >
                   <div className="flex items-start justify-between gap-1">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className="text-[12.5px] font-bold text-[var(--ink)] leading-tight truncate">
-                          {sem.title}
+                    <span className="text-[12.5px] font-bold text-[var(--ink)] leading-tight truncate">
+                      {sem.title}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                      {semEval.warningCount > 0 && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--amber-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--amber-ink)] tabular-nums">
+                          <AlertTriangle className="h-2.5 w-2.5" />
+                          {semEval.warningCount}
                         </span>
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1 flex-wrap text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
-                        <strong className="font-bold text-[var(--ink-strong)]">
-                          {semEval.totalCredits} TC
-                        </strong>
-                        <span>→ {semEval.creditsAfterTerm}</span>
-                        {cycleLabel && (
-                          <span className="rounded bg-[var(--surface-pill)] px-1 py-0.2 text-[9.5px] font-semibold text-[var(--ink-muted)]">
-                            {cycleLabel}
-                          </span>
-                        )}
-                      </div>
+                      )}
+                      <Pencil className="h-3 w-3 text-[var(--ink-muted)] opacity-70" />
                     </div>
-
-                    {semEval.warningCount > 0 && (
-                      <span
-                        title={`${semEval.warningCount} lưu ý trong kỳ này`}
-                        className="inline-flex items-center gap-0.5 rounded-full bg-[var(--amber-bg)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--amber-ink)] tabular-nums shrink-0"
-                      >
-                        <AlertTriangle className="h-2.5 w-2.5" />
-                        {semEval.warningCount}
-                      </span>
-                    )}
                   </div>
-
-                  {/* Subtle column reorder & delete controls */}
-                  <div className="flex items-center justify-between pt-0.5 border-t border-[var(--border-subtle)]">
-                    <div className="flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => handleMoveTermOrder(idx, -1)}
-                        aria-label="Đẩy kỳ sang trái"
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink)] disabled:opacity-25"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === summary.semesters.length - 1}
-                        onClick={() => handleMoveTermOrder(idx, 1)}
-                        aria-label="Đẩy kỳ sang phải"
-                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink)] disabled:opacity-25"
-                      >
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTerm(sem.id)}
-                      aria-label="Xóa học kỳ"
-                      className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--red-bg)] hover:text-[var(--red-strong)]"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                  <div className="mt-0.5 flex items-center gap-1 text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
+                    <strong className="font-bold text-[var(--ink-strong)]">
+                      {semEval.totalCredits} TC
+                    </strong>
+                    <span>· Tích lũy → {semEval.creditsAfterTerm}</span>
                   </div>
-                </div>
+                </button>
 
                 {/* Course Cards Stack */}
                 <div className="space-y-1.5 min-h-[44px]">
@@ -1022,13 +1030,15 @@ export function StudyPlanView({
                               : palette.lightBg,
                             color: isDark ? palette.darkText : palette.lightText,
                             borderColor: hasWarning
-                              ? 'var(--amber-ink)'
+                              ? isDark
+                                ? 'rgba(245, 158, 11, 0.72)'
+                                : '#D97706'
                               : isDark
                                 ? palette.darkBorder
                                 : palette.lightBorder,
                           }}
                           className={`touch-none relative rounded-xl px-2.5 py-2 cursor-grab select-none transition-opacity ${
-                            hasWarning ? 'border-2' : 'border'
+                            hasWarning ? 'border-[1.5px]' : 'border'
                           } ${isDraggingThis ? 'opacity-30' : 'active:brightness-95'}`}
                         >
                           <div className="flex items-center justify-between gap-1 text-[10px] font-bold tabular-nums opacity-85">
@@ -1104,9 +1114,163 @@ export function StudyPlanView({
         );
       })()}
 
-      {/* QUICK-VIEW COURSE SHEET (full name, warnings, 1-row semester chips, delete) */}
-      {quickView && (() => {
-        const { course, alreadyCompleted, warnings } = quickView.courseEval;
+      {/* ADD / EDIT SEMESTER SHEET (Học kỳ + Năm học → tự xếp theo dòng thời gian) */}
+      {termSheet && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+          onClick={() => {
+            if (Date.now() - termSheetOpenedAtRef.current < 280) return;
+            setTermSheet(null);
+          }}
+        >
+          <div
+            className="w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[16px] font-bold text-[var(--ink)]">
+                  {termSheet.mode === 'add' ? 'Thêm học kỳ dự kiến' : 'Chỉnh sửa học kỳ'}
+                </h3>
+                <p className="text-[11.5px] text-[var(--ink-secondary)]">
+                  Cột sẽ tự động xếp đúng vị trí theo dòng thời gian.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTermSheet(null)}
+                aria-label="Đóng"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--surface-pill)] text-[var(--ink-secondary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Học kỳ selector */}
+            <div className="space-y-1.5">
+              <div className="text-[12px] font-semibold text-[var(--ink-secondary)]">
+                Học kỳ
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {([1, 2, 3] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTermSheet({ ...termSheet, term: t })}
+                    className={`rounded-xl py-2 text-[13px] font-bold transition-colors ${
+                      termSheet.term === t
+                        ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                        : 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {t === 3 ? 'HK3 (Hè)' : `Học kỳ ${t}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Năm học selector */}
+            <div className="space-y-1.5">
+              <div className="text-[12px] font-semibold text-[var(--ink-secondary)]">
+                Năm học
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {yearPresets.map((yr) => (
+                  <button
+                    key={yr}
+                    type="button"
+                    onClick={() =>
+                      setTermSheet({ ...termSheet, academicYear: yr })
+                    }
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-[12px] font-semibold tabular-nums transition-colors ${
+                      termSheet.academicYear === yr
+                        ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                        : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    {yr.replace('-', '–')}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={termSheet.academicYear}
+                onChange={(e) =>
+                  setTermSheet({ ...termSheet, academicYear: e.target.value })
+                }
+                placeholder="Vd: 2025-2026"
+                className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] font-semibold text-[var(--ink)] tabular-nums placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
+              />
+            </div>
+
+            {/* Optional Note */}
+            <div className="space-y-1.5">
+              <div className="text-[12px] font-semibold text-[var(--ink-secondary)]">
+                Ghi chú ngắn (tùy chọn)
+              </div>
+              <input
+                type="text"
+                value={termSheet.note}
+                onChange={(e) =>
+                  setTermSheet({ ...termSheet, note: e.target.value })
+                }
+                placeholder="Vd: Tốt nghiệp, Học cải thiện..."
+                className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
+              />
+            </div>
+
+            {/* Preview */}
+            <div className="rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[12px] text-[var(--ink-secondary)]">
+              Hiển thị trên cột:{' '}
+              <strong className="font-bold text-[var(--ink)]">
+                {formatPlannedSemesterTitle(
+                  termSheet.term,
+                  termSheet.academicYear,
+                  termSheet.note
+                )}
+              </strong>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {termSheet.mode === 'edit' && termSheet.semId ? (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteTerm(termSheet.semId!)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red-bg)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--red-strong)] active:scale-[0.98]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Xóa kỳ</span>
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTermSheet(null)}
+                  className="rounded-xl bg-[var(--surface-pill)] px-4 py-2 text-[12.5px] font-semibold text-[var(--ink-secondary)]"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveTermSheet}
+                  className="rounded-xl bg-[var(--accent-bg)] px-4 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.98]"
+                >
+                  {termSheet.mode === 'add' ? 'Thêm kỳ' : 'Lưu thay đổi'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QUICK-VIEW COURSE SHEET (full name, warnings + dismiss button, 1-row semester chips, delete) */}
+      {activeQuickView && (() => {
+        const { course, alreadyCompleted, warnings, rawWarnings } =
+          activeQuickView.courseEval;
         const paletteKey = getCoursePaletteKey(course.code);
         const palette = GROUP_PALETTES[paletteKey];
 
@@ -1158,7 +1322,10 @@ export function StudyPlanView({
                     {course.name}
                   </h3>
                   <div className="text-[12px] text-[var(--ink-secondary)]">
-                    Đang xếp ở: <strong className="text-[var(--ink)]">{quickView.semTitle}</strong>
+                    Đang xếp ở:{' '}
+                    <strong className="text-[var(--ink)]">
+                      {activeQuickView.semTitle}
+                    </strong>
                   </div>
                 </div>
 
@@ -1172,9 +1339,9 @@ export function StudyPlanView({
                 </button>
               </div>
 
-              {/* Soft Warnings */}
+              {/* Soft Warnings with Dismiss / Restore Toggle */}
               {warnings.length > 0 && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {warnings.map((w, idx) => (
                     <div
                       key={idx}
@@ -1184,18 +1351,43 @@ export function StudyPlanView({
                       <span>{w}</span>
                     </div>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleToggleIgnoreWarnings(activeQuickView.semId, course.id)
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--surface-pill)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] active:scale-[0.98]"
+                  >
+                    <BellOff className="h-3.5 w-3.5" />
+                    <span>Bỏ qua lưu ý cho môn này</span>
+                  </button>
                 </div>
               )}
 
-              {/* 1-Row Semester Chips for 1-Tap Far Jump */}
-              {plan.length > 1 && (
+              {warnings.length === 0 && rawWarnings.length > 0 && (
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[11.5px] text-[var(--ink-secondary)]">
+                  <span>Đã bỏ qua {rawWarnings.length} lưu ý cho môn này.</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleToggleIgnoreWarnings(activeQuickView.semId, course.id)
+                    }
+                    className="font-semibold text-[var(--ink)] underline underline-offset-2 shrink-0"
+                  >
+                    Bật lại
+                  </button>
+                </div>
+              )}
+
+              {/* 1-Row Chronological Semester Chips for 1-Tap Far Jump */}
+              {summary.semesters.length > 1 && (
                 <div className="space-y-2">
                   <div className="text-[11.5px] font-semibold text-[var(--ink-secondary)]">
                     Chuyển nhanh sang học kỳ khác (chạm 1 lần):
                   </div>
                   <div className="flex gap-1.5 overflow-x-auto pb-1">
-                    {plan.map((targetSem) => {
-                      const isCurrent = targetSem.id === quickView.semId;
+                    {summary.semesters.map(({ semester: targetSem }) => {
+                      const isCurrent = targetSem.id === activeQuickView.semId;
                       return (
                         <button
                           key={targetSem.id}
@@ -1203,7 +1395,7 @@ export function StudyPlanView({
                           disabled={isCurrent}
                           onClick={() => {
                             handleMoveCourseToTerm(
-                              quickView.semId,
+                              activeQuickView.semId,
                               course.id,
                               targetSem.id
                             );
@@ -1228,7 +1420,7 @@ export function StudyPlanView({
                 <button
                   type="button"
                   onClick={() => {
-                    handleRemoveCourse(quickView.semId, course.id);
+                    handleRemoveCourse(activeQuickView.semId, course.id);
                     setQuickView(null);
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red-bg)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--red-strong)] active:scale-[0.98]"
@@ -1269,10 +1461,7 @@ export function StudyPlanView({
                   Thêm môn vào {pickerSem.title}
                 </h3>
                 <p className="text-[11px] text-[var(--ink-secondary)]">
-                  Đã ẩn môn đã học ở Bảng điểm · Ưu tiên môn bắt buộc
-                  {pickerSemCycle
-                    ? ` & đúng nhịp ${getCycleShortLabel(pickerSemCycle)}`
-                    : ''}
+                  Đã ẩn môn hoàn thành ở Bảng điểm · Ưu tiên môn bắt buộc lên đầu
                 </p>
               </div>
               <button
@@ -1291,11 +1480,10 @@ export function StudyPlanView({
               </div>
             )}
 
-            {/* Filter Pills */}
             <div className="flex flex-wrap gap-1.5 shrink-0">
               {(
                 [
-                  { id: 'smart', label: 'Gợi ý ưu tiên' },
+                  { id: 'smart', label: 'Ưu tiên' },
                   { id: 'required', label: 'Bắt buộc' },
                   { id: 'elective', label: 'Tự chọn' },
                   { id: 'custom', label: 'Ngoài ngành' },
@@ -1383,7 +1571,7 @@ export function StudyPlanView({
                       sẽ tự ẩn).
                     </div>
                   ) : (
-                    pickerCourses.map(({ course: c, matchesCycle }, cIdx) => (
+                    pickerCourses.map((c, cIdx) => (
                       <button
                         key={`${c.code}-${cIdx}`}
                         type="button"
@@ -1398,11 +1586,6 @@ export function StudyPlanView({
                             <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">
                               {c.isRequired ? 'Bắt buộc' : 'Tự chọn'}
                             </span>
-                            {matchesCycle && pickerSemCycle && (
-                              <span className="rounded bg-[var(--green-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--green-ink)]">
-                                Đúng nhịp {getCycleShortLabel(pickerSemCycle)}
-                              </span>
-                            )}
                           </div>
                           <div className="mt-0.5 text-[12.5px] font-semibold text-[var(--ink)] leading-snug">
                             {c.name}

@@ -1,5 +1,3 @@
-- Thiết kế lại "Lộ trình học" sang dạng Lưới cột học kỳ vuốt ngang (thấy trọn 2 kỳ liền kề + hé mép cột thứ 3 trên điện thoại, tổng quan như TKB).
-- Nhấn giữ (~0,22 giây, có rung nhẹ) để kéo–thả môn giữa các kỳ kèm tự cuộn ngang khi kéo tới mép; chạm nhanh vào thẻ để mở Xem nhanh (tên đầy đủ, cảnh báo, xóa môn và 1 hàng chip học kỳ để nhảy ngay tới kỳ xa chỉ bằng 1 chạm).
-- Bổ sung cảnh báo mềm lệch nhịp mở lớp (HK1 / HK2 / Hè) cho môn Cơ sở ngành & Chuyên ngành, đồng thời nút "+ Thêm môn" tự ẩn môn đã học ở Bảng điểm và ưu tiên môn bắt buộc + đúng nhịp kỳ lên đầu.
-- Phân màu theo nhóm kiến thức (Đại cương, Cơ sở ngành, Chuyên ngành, Tự chọn/Tốt nghiệp) tách biệt hẳn với viền vàng/hổ phách dành riêng cho thẻ có lưu ý; thanh tiến độ thu gọn ghim đầu trang.
-- Áp dụng quy ước viết tắt hiển thị gọn (chỉ trên thẻ lưới Lộ trình học và lưới TKB; giữ nguyên tên đầy đủ khi tìm kiếm, lưu dữ liệu và trong thẻ Xem nhanh).
+- Tự động sắp xếp các cột học kỳ trong Lộ trình học theo đúng dòng thời gian (Học kỳ 1–3 + Năm học): thêm hoặc sửa kỳ nào tự nhảy về đúng vị trí, bỏ hẳn các nút < > thừa trên đầu cột.
+- Chạm vào tiêu đề cột học kỳ để mở thẻ Sửa học kỳ (đổi Học kỳ, Năm học, ghi chú ngắn hoặc Xóa kỳ).
+- Bỏ cảnh báo lệch nhịp học kỳ (HK1/HK2/Hè) để giao diện gọn mắt hơn; bổ sung nút "Bỏ qua lưu ý" (có thể bật lại) ngay trong thẻ Xem nhanh cho các cảnh báo tiên quyết/song hành và làm dịu viền cảnh báo.

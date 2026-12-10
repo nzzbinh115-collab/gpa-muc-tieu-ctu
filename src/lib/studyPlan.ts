@@ -14,41 +14,143 @@ export interface PlannedCourse {
   name: string;
   credits: number;
   isConditional: boolean;
+  /** Người dùng đã xem và chọn bỏ qua lưu ý cho môn này */
+  ignoreWarnings?: boolean;
 }
 
 export interface PlannedSemester {
   id: string;
-  title: string; // vd: "HK1 · Năm 2" hoặc "HK2 · 2026–2027"
-  termCycle?: 1 | 2 | 3; // 1 = HK1, 2 = HK2, 3 = HK3 (Hè)
+  title: string; // vd: "HK1 · 2025–2026"
+  academicYear?: string; // vd: "2025-2026"
+  term?: 1 | 2 | 3; // 1 = HK1, 2 = HK2, 3 = HK3
+  /** @deprecated Giữ tương thích bản cũ */
+  termCycle?: 1 | 2 | 3;
   courses: PlannedCourse[];
 }
 
-export function getSuggestedTermCycle(suggestedTerm?: number): 1 | 2 | 3 | null {
-  if (!suggestedTerm || suggestedTerm < 1) return null;
-  if (suggestedTerm === 11) return 3;
-  const mod = suggestedTerm % 3;
-  if (mod === 1) return 1;
-  if (mod === 2) return 2;
-  return 3;
+export function formatPlannedSemesterTitle(
+  term: 1 | 2 | 3,
+  academicYear: string,
+  note?: string
+): string {
+  const cleanYear = academicYear.trim().replace(/\s*[-–]\s*/g, '–');
+  const base = cleanYear ? `HK${term} · ${cleanYear}` : `HK${term}`;
+  const cleanNote = note?.trim();
+  return cleanNote ? `${base} (${cleanNote})` : base;
 }
 
-export function detectPlannedSemesterCycle(
-  sem: Pick<PlannedSemester, 'title' | 'termCycle'>
-): 1 | 2 | 3 | null {
-  if (sem.termCycle === 1 || sem.termCycle === 2 || sem.termCycle === 3) {
-    return sem.termCycle;
+/**
+ * Suy ra năm bắt đầu khóa học từ Bảng điểm (vd 2025 từ "2025-2026"), mặc định năm học hiện tại.
+ */
+export function inferBaseAcademicYear(
+  transcriptSemesters: SemesterRecord[]
+): number {
+  let minYear = Number.POSITIVE_INFINITY;
+  for (const s of transcriptSemesters) {
+    const m = s.academicYear.match(/(\d{4})/);
+    if (m) {
+      const y = parseInt(m[1], 10);
+      if (y >= 2000 && y <= 2100 && y < minYear) {
+        minYear = y;
+      }
+    }
   }
-  const t = sem.title.toLowerCase();
-  if (/hk\s*3|học kỳ\s*3|\bhè\b/.test(t)) return 3;
-  if (/hk\s*2|học kỳ\s*2/.test(t)) return 2;
-  if (/hk\s*1|học kỳ\s*1/.test(t)) return 1;
-  return null;
+  if (Number.isFinite(minYear)) return minYear;
+  const now = new Date();
+  return now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+}
+
+/**
+ * Tách (year, term) từ PlannedSemester để tự động sắp xếp theo dòng thời gian.
+ * Hỗ trợ cả định dạng mới ("HK1 · 2025–2026") và định dạng cũ ("HK2 · Năm 2").
+ */
+export function parsePlannedSemesterOrder(
+  sem: Pick<PlannedSemester, 'title' | 'academicYear' | 'term' | 'termCycle'>,
+  fallbackBaseYear: number
+): { year: number; term: number; hasExplicitOrder: boolean } {
+  let term: number | null =
+    sem.term === 1 || sem.term === 2 || sem.term === 3
+      ? sem.term
+      : sem.termCycle === 1 || sem.termCycle === 2 || sem.termCycle === 3
+        ? sem.termCycle
+        : null;
+
+  const title = sem.title ?? '';
+  if (term === null) {
+    const tLower = title.toLowerCase();
+    if (/hk\s*2\/3/.test(tLower)) term = 3;
+    else if (/hk\s*3|học kỳ\s*3|\bhè\b/.test(tLower)) term = 3;
+    else if (/hk\s*2|học kỳ\s*2/.test(tLower)) term = 2;
+    else if (/hk\s*1|học kỳ\s*1/.test(tLower)) term = 1;
+  }
+
+  let year: number | null = null;
+  const yearSource = sem.academicYear || title;
+  const fullYearMatch = yearSource.match(/\b(20\d{2})\b/);
+  if (fullYearMatch) {
+    year = parseInt(fullYearMatch[1], 10);
+  } else {
+    const relYearMatch = title.match(/năm\s*(\d+)/i);
+    if (relYearMatch) {
+      const n = parseInt(relYearMatch[1], 10);
+      if (n >= 1 && n <= 10) {
+        year = fallbackBaseYear + (n - 1);
+      }
+    }
+  }
+
+  if (year !== null) {
+    return { year, term: term ?? 1, hasExplicitOrder: true };
+  }
+  return {
+    year: 9999,
+    term: term ?? 9,
+    hasExplicitOrder: false,
+  };
+}
+
+/**
+ * Sắp xếp danh sách học kỳ dự kiến theo đúng dòng thời gian tăng dần (HK1 → HK2 → HK3 từng năm học).
+ */
+export function sortPlannedSemesters(
+  semesters: PlannedSemester[],
+  baseYear?: number
+): PlannedSemester[] {
+  const inferredBase =
+    baseYear ??
+    (() => {
+      let min = Number.POSITIVE_INFINITY;
+      for (const s of semesters) {
+        const m = (s.academicYear || s.title).match(/\b(20\d{2})\b/);
+        if (m) {
+          const y = parseInt(m[1], 10);
+          if (y < min) min = y;
+        }
+      }
+      return Number.isFinite(min) ? min : new Date().getFullYear();
+    })();
+
+  return semesters
+    .map((sem, idx) => ({
+      sem,
+      idx,
+      ord: parsePlannedSemesterOrder(sem, inferredBase),
+    }))
+    .sort((a, b) => {
+      if (a.ord.year !== b.ord.year) return a.ord.year - b.ord.year;
+      if (a.ord.term !== b.ord.term) return a.ord.term - b.ord.term;
+      return a.idx - b.idx;
+    })
+    .map((x) => x.sem);
 }
 
 export interface PlannedCourseEvaluation {
   course: PlannedCourse;
   alreadyCompleted: boolean;
+  /** Các lưu ý đang hoạt động (trống nếu người dùng đã chọn bỏ qua) */
   warnings: string[];
+  /** Toàn bộ lưu ý gốc (kể cả khi đang ẩn/bỏ qua, để người dùng bật lại trong Xem nhanh) */
+  rawWarnings: string[];
 }
 
 export interface PlannedSemesterEvaluation {
@@ -158,10 +260,10 @@ export function extractCompletedFromTranscript(
 }
 
 /**
- * Đánh giá toàn bộ lộ trình học:
+ * Đánh giá toàn bộ lộ trình học (tự động sắp xếp theo dòng thời gian):
  * - Tự đồng bộ môn đã học từ Bảng điểm
- * - Kiểm tra tiên quyết (cần học ở kỳ TRƯỚC), song hành (được học CÙNG kỳ hoặc trước), mốc >= 105 TC
- * - Nhãn cảnh báo mềm ghi rõ "Theo kế hoạch mẫu: ..."
+ * - Kiểm tra tiên quyết (cần học ở kỳ TRƯỚC), song hành (được học CÙNG kỳ hoặc sau), mốc >= 105 TC
+ * - Hỗ trợ bỏ qua lưu ý theo từng môn (ignoreWarnings)
  * - Nhóm Tốt nghiệp 10 TC hỗ trợ 2 nhánh thay nhau: TN423 (10 TC) HOẶC TN424 (4 TC) + TN578 (6 TC)
  */
 export function evaluateStudyPlan(
@@ -169,6 +271,8 @@ export function evaluateStudyPlan(
   transcriptSemesters: SemesterRecord[]
 ): StudyPlanSummary {
   const completed = extractCompletedFromTranscript(transcriptSemesters);
+  const baseYear = inferBaseAcademicYear(transcriptSemesters);
+  const orderedSemesters = sortPlannedSemesters(plannedSemesters, baseYear);
 
   const codesCompletedBefore = new Set<string>(completed.completedCodes);
   const allPlannedCodes = new Set<string>();
@@ -179,7 +283,7 @@ export function evaluateStudyPlan(
   let totalWarnings = 0;
   const semesterEvals: PlannedSemesterEvaluation[] = [];
 
-  for (const sem of plannedSemesters) {
+  for (const sem of orderedSemesters) {
     const creditsBeforeTerm = runningCredits;
     const codesInThisTerm = new Set<string>();
     for (const c of sem.courses) {
@@ -195,7 +299,6 @@ export function evaluateStudyPlan(
     let semCredits = 0;
     let semWarnings = 0;
     const courseEvals: PlannedCourseEvaluation[] = [];
-    const plannedCycle = detectPlannedSemesterCycle(sem);
 
     for (const course of sem.courses) {
       const normCode = normalizeCourseCode(course.code);
@@ -205,7 +308,7 @@ export function evaluateStudyPlan(
       const credits = Math.max(0, course.credits);
       semCredits += credits;
 
-      const warnings: string[] = [];
+      const rawWarnings: string[] = [];
       const meta = normCode ? findCurriculumCourse(normCode) : undefined;
 
       if (meta && !alreadyCompleted) {
@@ -215,7 +318,7 @@ export function evaluateStudyPlan(
             (req) => !codesCompletedBefore.has(normalizeCourseCode(req))
           );
           if (missingPrereqs.length > 0) {
-            warnings.push(
+            rawWarnings.push(
               `Theo kế hoạch mẫu: cần trước ${missingPrereqs.join(', ')}`
             );
           }
@@ -227,7 +330,7 @@ export function evaluateStudyPlan(
             (req) => !codesAvailableByThisTerm.has(normalizeCourseCode(req))
           );
           if (missingCoreqs.length > 0) {
-            warnings.push(
+            rawWarnings.push(
               `Theo kế hoạch mẫu: học cùng hoặc sau ${missingCoreqs.join(', ')}`
             );
           }
@@ -238,37 +341,24 @@ export function evaluateStudyPlan(
           meta.minCreditsRequired &&
           creditsBeforeTerm < meta.minCreditsRequired
         ) {
-          warnings.push(
+          rawWarnings.push(
             `Theo kế hoạch mẫu: cần ≥ ${meta.minCreditsRequired} TC trước kỳ này (hiện có ${creditsBeforeTerm} TC)`
           );
         }
-
-        // 4. Cảnh báo mềm lệch nhịp mở lớp (HK1 / HK2 / Hè) cho CSN & CN (bỏ qua ĐC & nhóm Tốt nghiệp)
-        if (
-          (meta.group === 'CSN' || meta.group === 'CN') &&
-          meta.electiveGroup !== 'GRAD' &&
-          plannedCycle !== null
-        ) {
-          const suggestedCycle = getSuggestedTermCycle(meta.suggestedTerm);
-          if (suggestedCycle !== null && suggestedCycle !== plannedCycle) {
-            const cycleLabel =
-              suggestedCycle === 3 ? 'HK3 (Hè)' : `HK${suggestedCycle}`;
-            warnings.push(
-              `Theo kế hoạch mẫu: thường mở ở ${cycleLabel} — nhớ kiểm tra lịch mở lớp`
-            );
-          }
-        }
       }
 
-      if (warnings.length > 0) {
-        semWarnings += warnings.length;
-        totalWarnings += warnings.length;
+      const activeWarnings = course.ignoreWarnings ? [] : rawWarnings;
+
+      if (activeWarnings.length > 0) {
+        semWarnings += activeWarnings.length;
+        totalWarnings += activeWarnings.length;
       }
 
       courseEvals.push({
         course,
         alreadyCompleted,
-        warnings,
+        warnings: activeWarnings,
+        rawWarnings,
       });
 
       if (!alreadyCompleted) {
@@ -406,27 +496,15 @@ export function evaluateStudyPlan(
   };
 }
 
-const SAMPLE_TERM_TITLES: Record<number, string> = {
-  1: 'HK1 · Năm 1',
-  2: 'HK2 · Năm 1',
-  3: 'HK3 · Năm 1',
-  4: 'HK1 · Năm 2',
-  5: 'HK2 · Năm 2',
-  6: 'HK3 · Năm 2',
-  7: 'HK1 · Năm 3',
-  8: 'HK2 · Năm 3',
-  9: 'HK3 · Năm 3',
-  10: 'HK1 · Năm 4',
-  11: 'HK2/3 · Năm 4 (Tốt nghiệp)',
-};
-
 /**
- * Tạo kế hoạch tham khảo 11 học kỳ theo CTĐT CTU, tự động bỏ qua các môn đã hoàn thành ở Bảng điểm
+ * Tạo kế hoạch tham khảo 11 học kỳ theo CTĐT CTU với năm học thực tế dựa trên Bảng điểm,
+ * tự động bỏ qua các môn đã hoàn thành.
  */
 export function buildSample11TermPlan(
   transcriptSemesters: SemesterRecord[]
 ): PlannedSemester[] {
   const completed = extractCompletedFromTranscript(transcriptSemesters);
+  const baseYear = inferBaseAcademicYear(transcriptSemesters);
   let remainingPeToPlace = Math.max(0, 3 - completed.peCompletedCredits);
 
   const buckets = new Map<number, PlannedCourse[]>();
@@ -456,10 +534,18 @@ export function buildSample11TermPlan(
   for (let t = 1; t <= 11; t++) {
     const courses = buckets.get(t) ?? [];
     if (courses.length === 0) continue;
+
+    const yearOffset = Math.floor((t - 1) / 3); // 0..3
+    const startYear = baseYear + yearOffset;
+    const academicYear = `${startYear}-${startYear + 1}`;
+    const term: 1 | 2 | 3 = t === 11 ? 2 : (((t - 1) % 3) + 1 as 1 | 2 | 3);
+    const note = t === 11 ? 'Tốt nghiệp' : undefined;
+
     result.push({
       id: `plan-sample-${t}-${Date.now()}`,
-      title: SAMPLE_TERM_TITLES[t] ?? `Học kỳ ${t}`,
-      termCycle: getSuggestedTermCycle(t) ?? undefined,
+      title: formatPlannedSemesterTitle(term, academicYear, note),
+      academicYear,
+      term,
       courses,
     });
   }
