@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Layers,
   Plus,
   Search,
@@ -14,11 +14,16 @@ import {
 } from 'lucide-react';
 import {
   buildSample11TermPlan,
+  detectPlannedSemesterCycle,
   evaluateStudyPlan,
+  findCurriculumCourse,
+  getSuggestedTermCycle,
   normalizeCourseCode,
   type PlannedCourse,
+  type PlannedCourseEvaluation,
   type PlannedSemester,
 } from '../lib/studyPlan';
+import { formatCourseGridName } from '../lib/courseDisplay';
 import {
   normalizeVietnamese,
   VLKT_CURRICULUM,
@@ -30,34 +35,150 @@ interface StudyPlanViewProps {
   plan: PlannedSemester[];
   setPlan: (v: PlannedSemester[]) => void;
   transcriptSemesters: SemesterRecord[];
+  isDark: boolean;
 }
 
-type PickerFilter = 'required' | 'elective' | 'all' | 'custom';
+type PickerFilter = 'smart' | 'required' | 'elective' | 'custom';
+type KnowledgePaletteKey = 'DC' | 'CSN' | 'CN' | 'ELECTIVE';
+
+interface CardPalette {
+  label: string;
+  swatch: string;
+  lightBg: string;
+  lightText: string;
+  lightBorder: string;
+  darkBg: string;
+  darkText: string;
+  darkBorder: string;
+}
+
+// Tách hẳn màu nhóm kiến thức (tránh vàng/cam) để nhường viền vàng/hổ phách riêng cho cảnh báo
+const GROUP_PALETTES: Record<KnowledgePaletteKey, CardPalette> = {
+  DC: {
+    label: 'Đại cương',
+    swatch: '#64748B',
+    lightBg: '#F1F5F9',
+    lightText: '#1E293B',
+    lightBorder: '#CBD5E1',
+    darkBg: '#1E293B',
+    darkText: '#E2E8F0',
+    darkBorder: '#334155',
+  },
+  CSN: {
+    label: 'Cơ sở ngành',
+    swatch: '#2563EB',
+    lightBg: '#EFF6FF',
+    lightText: '#1E3A8A',
+    lightBorder: '#BFDBFE',
+    darkBg: '#172554',
+    darkText: '#BFDBFE',
+    darkBorder: '#1E40AF',
+  },
+  CN: {
+    label: 'Chuyên ngành',
+    swatch: '#059669',
+    lightBg: '#ECFDF5',
+    lightText: '#065F46',
+    lightBorder: '#A7F3D0',
+    darkBg: '#064E3B',
+    darkText: '#A7F3D0',
+    darkBorder: '#047857',
+  },
+  ELECTIVE: {
+    label: 'Tự chọn / TN',
+    swatch: '#7C3AED',
+    lightBg: '#F5F3FF',
+    lightText: '#4C1D95',
+    lightBorder: '#DDD6FE',
+    darkBg: '#2E1065',
+    darkText: '#DDD6FE',
+    darkBorder: '#5B21B6',
+  },
+};
+
+function getCoursePaletteKey(code: string): KnowledgePaletteKey {
+  const meta = code ? findCurriculumCourse(code) : undefined;
+  if (!meta) return 'DC';
+  if (!meta.isRequired || meta.electiveGroup === 'GRAD') return 'ELECTIVE';
+  if (meta.group === 'CSN') return 'CSN';
+  if (meta.group === 'CN') return 'CN';
+  return 'DC';
+}
+
+function getCycleShortLabel(cycle: 1 | 2 | 3 | null): string | null {
+  if (cycle === 1) return 'HK1';
+  if (cycle === 2) return 'HK2';
+  if (cycle === 3) return 'Hè';
+  return null;
+}
+
+const LONG_PRESS_MS = 220;
+const MOVE_CANCEL_THRESHOLD = 12;
+
+interface DragCardState {
+  fromSemId: string;
+  course: PlannedCourse;
+  hoverSemId: string;
+  pointerX: number;
+  pointerY: number;
+}
+
+interface QuickViewState {
+  semId: string;
+  semTitle: string;
+  courseEval: PlannedCourseEvaluation;
+}
 
 export function StudyPlanView({
   plan,
   setPlan,
   transcriptSemesters,
+  isDark,
 }: StudyPlanViewProps) {
   const [showGroups, setShowGroups] = useState(false);
   const [addingTerm, setAddingTerm] = useState(false);
   const [newTermTitle, setNewTermTitle] = useState('');
-  const [collapsedIds, setCollapsedIds] = useState<Record<string, boolean>>({});
+  const [newTermCycle, setNewTermCycle] = useState<1 | 2 | 3 | undefined>(undefined);
+  const [confirmLoadSample, setConfirmLoadSample] = useState(false);
+
+  // Quick-view sheet state (on tap)
+  const [quickView, setQuickView] = useState<QuickViewState | null>(null);
+  const quickViewOpenedAtRef = useRef<number>(0);
+
+  // Add-course bottom sheet state
   const [pickerSemId, setPickerSemId] = useState<string | null>(null);
-  const [pickerFilter, setPickerFilter] = useState<PickerFilter>('required');
+  const pickerOpenedAtRef = useRef<number>(0);
+  const [pickerFilter, setPickerFilter] = useState<PickerFilter>('smart');
   const [pickerQuery, setPickerQuery] = useState('');
   const [customCode, setCustomCode] = useState('');
   const [customName, setCustomName] = useState('');
   const [customCredits, setCustomCredits] = useState('3');
   const [customConditional, setCustomConditional] = useState(false);
-  const [confirmLoadSample, setConfirmLoadSample] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Horizontal drag-and-drop refs & state
+  const [dragState, setDragState] = useState<DragCardState | null>(null);
+  const dragStateRef = useRef<DragCardState | null>(null);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const colRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const pressTimerRef = useRef<number | null>(null);
+  const autoScrollRafRef = useRef<number | null>(null);
+  const pointerOriginRef = useRef<{
+    x: number;
+    y: number;
+    semId: string;
+    semTitle: string;
+    courseEval: PlannedCourseEvaluation;
+    moved: boolean;
+  } | null>(null);
+  const planRef = useRef(plan);
+  planRef.current = plan;
 
   const summary = useMemo(
     () => evaluateStudyPlan(plan, transcriptSemesters),
     [plan, transcriptSemesters]
   );
 
-  // Set of all codes already in plan (to dim/hide already-placed courses in picker)
   const plannedCodeSet = useMemo(() => {
     const s = new Set<string>();
     for (const sem of plan) {
@@ -69,11 +190,21 @@ export function StudyPlanView({
     return s;
   }, [plan]);
 
+  const pickerSem = useMemo(
+    () => plan.find((s) => s.id === pickerSemId) ?? null,
+    [plan, pickerSemId]
+  );
+  const pickerSemCycle = useMemo(
+    () => (pickerSem ? detectPlannedSemesterCycle(pickerSem) : null),
+    [pickerSem]
+  );
+
+  // Smart-prioritized course picker: hide completed & placed, prioritize missing required + matching term cycle
   const pickerCourses = useMemo(() => {
-    if (pickerFilter === 'custom') return [];
+    if (pickerFilter === 'custom' || !pickerSem) return [];
     const q = normalizeVietnamese(pickerQuery);
 
-    return VLKT_CURRICULUM.filter((c) => {
+    const filtered = VLKT_CURRICULUM.filter((c) => {
       const code = normalizeCourseCode(c.code);
       const isPe = code.startsWith('TC');
       if (!isPe) {
@@ -89,8 +220,26 @@ export function StudyPlanView({
         normalizeVietnamese(c.code).includes(q) ||
         normalizeVietnamese(c.name).includes(q)
       );
-    }).slice(0, 25);
-  }, [pickerFilter, pickerQuery, summary.completedCodes, plannedCodeSet]);
+    });
+
+    const scored = filtered.map((c) => {
+      const cCycle = getSuggestedTermCycle(c.suggestedTerm);
+      const matchesCycle = pickerSemCycle !== null && cCycle === pickerSemCycle;
+      let priority = 0;
+      if (c.isRequired && matchesCycle) priority = 4;
+      else if (c.isRequired) priority = 3;
+      else if (matchesCycle) priority = 2;
+      else priority = 1;
+      return { course: c, matchesCycle, priority };
+    });
+
+    scored.sort((a, b) => {
+      if (b.priority !== a.priority) return b.priority - a.priority;
+      return (a.course.suggestedTerm ?? 99) - (b.course.suggestedTerm ?? 99);
+    });
+
+    return scored.slice(0, 35);
+  }, [pickerFilter, pickerQuery, pickerSem, pickerSemCycle, summary.completedCodes, plannedCodeSet]);
 
   const completedPct = Math.min(
     100,
@@ -101,32 +250,283 @@ export function StudyPlanView({
     (summary.plannedUniqueCredits / summary.targetTotalCredits) * 100
   );
 
+  const showToast = (msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2000);
+  };
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+  };
+
+  const stopAutoScroll = () => {
+    if (autoScrollRafRef.current !== null) {
+      cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = null;
+    }
+  };
+
+  const findHoveredSemId = (clientX: number, fallbackId: string): string => {
+    let bestId = fallbackId;
+    let minDistance = Number.POSITIVE_INFINITY;
+
+    for (const [semId, el] of colRefs.current.entries()) {
+      const rect = el.getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right) {
+        return semId;
+      }
+      const center = (rect.left + rect.right) / 2;
+      const dist = Math.abs(clientX - center);
+      if (dist < minDistance) {
+        minDistance = dist;
+        bestId = semId;
+      }
+    }
+    return bestId;
+  };
+
+  const handleMoveCourseToTerm = (
+    fromSemId: string,
+    courseId: string,
+    toSemId: string
+  ) => {
+    if (fromSemId === toSemId) return;
+    const currentPlan = planRef.current;
+    const sourceSem = currentPlan.find((s) => s.id === fromSemId);
+    const course = sourceSem?.courses.find((c) => c.id === courseId);
+    if (!course) return;
+
+    setPlan(
+      currentPlan.map((s) => {
+        if (s.id === fromSemId) {
+          return { ...s, courses: s.courses.filter((c) => c.id !== courseId) };
+        }
+        if (s.id === toSemId) {
+          return { ...s, courses: [...s.courses, course] };
+        }
+        return s;
+      })
+    );
+  };
+
+  // Global touch/mouse listeners for drag-and-drop across semester columns
+  useEffect(() => {
+    const updateAutoScroll = (clientX: number) => {
+      stopAutoScroll();
+      const board = boardRef.current;
+      if (!board) return;
+      const rect = board.getBoundingClientRect();
+      const edgeZone = 42;
+      let speed = 0;
+
+      if (clientX < rect.left + edgeZone) {
+        speed = -Math.max(4, ((rect.left + edgeZone - clientX) / edgeZone) * 12);
+      } else if (clientX > rect.right - edgeZone) {
+        speed = Math.max(4, ((clientX - (rect.right - edgeZone)) / edgeZone) * 12);
+      }
+
+      if (speed !== 0) {
+        const step = () => {
+          const active = dragStateRef.current;
+          const b = boardRef.current;
+          if (!active || !b) return;
+          b.scrollLeft += speed;
+          const hovered = findHoveredSemId(active.pointerX, active.hoverSemId);
+          if (hovered !== active.hoverSemId) {
+            const next = { ...active, hoverSemId: hovered };
+            dragStateRef.current = next;
+            setDragState(next);
+          }
+          autoScrollRafRef.current = requestAnimationFrame(step);
+        };
+        autoScrollRafRef.current = requestAnimationFrame(step);
+      }
+    };
+
+    const handleGlobalMove = (
+      clientX: number,
+      clientY: number,
+      prevent?: () => void
+    ) => {
+      const origin = pointerOriginRef.current;
+      const activeDrag = dragStateRef.current;
+
+      if (!activeDrag) {
+        if (!origin) return;
+        const dx = Math.abs(clientX - origin.x);
+        const dy = Math.abs(clientY - origin.y);
+        if (dx > MOVE_CANCEL_THRESHOLD || dy > MOVE_CANCEL_THRESHOLD) {
+          origin.moved = true;
+          clearPressTimer();
+        }
+        return;
+      }
+
+      prevent?.();
+      const hoverSemId = findHoveredSemId(clientX, activeDrag.hoverSemId);
+      const nextDrag: DragCardState = {
+        ...activeDrag,
+        hoverSemId,
+        pointerX: clientX,
+        pointerY: clientY,
+      };
+      dragStateRef.current = nextDrag;
+      setDragState(nextDrag);
+      updateAutoScroll(clientX);
+    };
+
+    const handleGlobalEnd = (cancelled: boolean) => {
+      clearPressTimer();
+      stopAutoScroll();
+      const origin = pointerOriginRef.current;
+      const activeDrag = dragStateRef.current;
+      if (!origin && !activeDrag) return;
+
+      pointerOriginRef.current = null;
+      dragStateRef.current = null;
+      setDragState(null);
+
+      if (activeDrag) {
+        if (!cancelled && activeDrag.hoverSemId !== activeDrag.fromSemId) {
+          handleMoveCourseToTerm(
+            activeDrag.fromSemId,
+            activeDrag.course.id,
+            activeDrag.hoverSemId
+          );
+        }
+        return;
+      }
+
+      if (!cancelled && origin && !origin.moved) {
+        quickViewOpenedAtRef.current = Date.now();
+        setQuickView({
+          semId: origin.semId,
+          semTitle: origin.semTitle,
+          courseEval: origin.courseEval,
+        });
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pointerOriginRef.current && !dragStateRef.current) return;
+      const t = e.touches[0];
+      if (!t) return;
+      handleGlobalMove(t.clientX, t.clientY, () => {
+        if (e.cancelable) e.preventDefault();
+      });
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      // Chặn ghost-click tổng hợp của Android WebView khi nhả tay khỏi thẻ môn
+      if ((pointerOriginRef.current || dragStateRef.current) && e.cancelable) {
+        e.preventDefault();
+      }
+      handleGlobalEnd(false);
+    };
+    const onTouchCancel = () => handleGlobalEnd(true);
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!pointerOriginRef.current && !dragStateRef.current) return;
+      handleGlobalMove(e.clientX, e.clientY);
+    };
+    const onMouseUp = () => handleGlobalEnd(false);
+
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('touchcancel', onTouchCancel);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    return () => {
+      stopAutoScroll();
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setPlan]);
+
+  const startCardPress = (
+    clientX: number,
+    clientY: number,
+    semId: string,
+    semTitle: string,
+    courseEval: PlannedCourseEvaluation
+  ) => {
+    clearPressTimer();
+    pointerOriginRef.current = {
+      x: clientX,
+      y: clientY,
+      semId,
+      semTitle,
+      courseEval,
+      moved: false,
+    };
+
+    pressTimerRef.current = window.setTimeout(() => {
+      const origin = pointerOriginRef.current;
+      if (!origin || origin.moved) return;
+
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate(20);
+        } catch {
+          // Ignore vibrate restrictions
+        }
+      }
+
+      const initialDrag: DragCardState = {
+        fromSemId: origin.semId,
+        course: origin.courseEval.course,
+        hoverSemId: origin.semId,
+        pointerX: origin.x,
+        pointerY: origin.y,
+      };
+      dragStateRef.current = initialDrag;
+      setDragState(initialDrag);
+    }, LONG_PRESS_MS);
+  };
+
   const handleLoadSample = () => {
     const sample = buildSample11TermPlan(transcriptSemesters);
     setPlan(sample);
     setConfirmLoadSample(false);
-    setCollapsedIds({});
   };
 
   const handleAddTerm = () => {
-    const title =
-      newTermTitle.trim() || `Học kỳ dự kiến ${plan.length + 1}`;
+    const title = newTermTitle.trim() || `HK dự kiến ${plan.length + 1}`;
     const created: PlannedSemester = {
       id: `plan-sem-${Date.now()}`,
       title,
+      termCycle: newTermCycle,
       courses: [],
     };
     setPlan([...plan, created]);
     setNewTermTitle('');
+    setNewTermCycle(undefined);
     setAddingTerm(false);
-    setPickerSemId(created.id);
-    setPickerFilter('required');
-    setPickerQuery('');
+    // Scroll to the newly added column on right
+    window.setTimeout(() => {
+      if (boardRef.current) {
+        boardRef.current.scrollTo({
+          left: boardRef.current.scrollWidth,
+          behavior: 'smooth',
+        });
+      }
+    }, 60);
   };
 
   const handleDeleteTerm = (semId: string) => {
     setPlan(plan.filter((s) => s.id !== semId));
     if (pickerSemId === semId) setPickerSemId(null);
+    if (quickView?.semId === semId) setQuickView(null);
   };
 
   const handleMoveTermOrder = (idx: number, delta: -1 | 1) => {
@@ -151,6 +551,7 @@ export function StudyPlanView({
         s.id === semId ? { ...s, courses: [...s.courses, item] } : s
       )
     );
+    showToast(`Đã thêm ${c.code}`);
   };
 
   const handleAddCustomCourse = (semId: string) => {
@@ -173,6 +574,7 @@ export function StudyPlanView({
     setCustomName('');
     setCustomCredits('3');
     setCustomConditional(false);
+    showToast(`Đã thêm ${name}`);
   };
 
   const handleRemoveCourse = (semId: string, courseId: string) => {
@@ -185,148 +587,145 @@ export function StudyPlanView({
     );
   };
 
-  const handleMoveCourseToTerm = (
-    fromSemId: string,
-    courseId: string,
-    toSemId: string
-  ) => {
-    if (fromSemId === toSemId) return;
-    const sourceSem = plan.find((s) => s.id === fromSemId);
-    const course = sourceSem?.courses.find((c) => c.id === courseId);
-    if (!course) return;
-
-    setPlan(
-      plan.map((s) => {
-        if (s.id === fromSemId) {
-          return { ...s, courses: s.courses.filter((c) => c.id !== courseId) };
-        }
-        if (s.id === toSemId) {
-          return { ...s, courses: [...s.courses, course] };
-        }
-        return s;
-      })
-    );
-  };
+  const hoveredTargetTitle = dragState
+    ? plan.find((s) => s.id === dragState.hoverSemId)?.title ?? ''
+    : '';
 
   return (
-    <div className="px-5 pt-2 pb-8 space-y-4">
-      {/* OVERALL PROGRESS CARD */}
-      <section className="rounded-2xl bg-[var(--surface-subtle)] p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="text-[12px] font-medium text-[var(--ink-secondary)]">
-              Tiến độ chương trình (VLKT · 141 TC)
-            </div>
-            <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)] leading-none">
-                {summary.combinedCredits}
-              </span>
-              <span className="text-[13.5px] text-[var(--ink-muted)]">
-                / {summary.targetTotalCredits} TC
-              </span>
-            </div>
-          </div>
-
+    <div className="pt-2 pb-8 space-y-3">
+      {/* COMPACT PINNED PROGRESS BAR */}
+      <div className="px-4">
+        <section className="rounded-2xl bg-[var(--surface-subtle)] p-3 space-y-2">
           <button
             type="button"
             onClick={() => setShowGroups((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-elevated)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ink)] border border-[var(--border-input)]"
+            className="w-full text-left space-y-2"
           >
-            <span>Chỉ tiêu nhóm</span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                showGroups ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-        </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-[19px] font-bold tracking-[-0.02em] text-[var(--ink)] leading-none">
+                  {summary.combinedCredits}
+                </span>
+                <span className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  / {summary.targetTotalCredits} TC
+                </span>
+                <span className="ml-1 text-[11px] font-medium text-[var(--ink-secondary)]">
+                  {summary.missingRequiredCourses.length === 0
+                    ? '· Đủ môn BB'
+                    : `· Thiếu ${summary.missingRequiredCourses.length} môn BB`}
+                </span>
+              </div>
 
-        {/* Dual-segment progress bar */}
-        <div>
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--progress-track)]">
-            <div
-              className="h-full bg-[var(--ink)] transition-all duration-300"
-              style={{ width: `${completedPct}%` }}
-            />
-            <div
-              className="h-full bg-[var(--green-ink)] transition-all duration-300"
-              style={{ width: `${plannedPct}%` }}
-            />
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-secondary)] tabular-nums">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[var(--ink)]" />
-                Đã học: {summary.completedTotalCredits} TC
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-[var(--green-ink)]" />
-                Đã xếp: {summary.plannedUniqueCredits} TC
+              <div className="flex items-center gap-1.5 shrink-0">
+                {summary.totalWarnings > 0 && (
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--amber-bg)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--amber-ink)] tabular-nums">
+                    <AlertTriangle className="h-3 w-3" />
+                    {summary.totalWarnings}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-secondary)] border border-[var(--border-input)]">
+                  <span>Chỉ tiêu</span>
+                  <ChevronDown
+                    className={`h-3 w-3 transition-transform duration-150 ${
+                      showGroups ? 'rotate-180' : ''
+                    }`}
+                  />
+                </span>
+              </div>
+            </div>
+
+            {/* Dual-segment compact bar */}
+            <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--progress-track)]">
+              <div
+                className="h-full bg-[var(--ink)] transition-all duration-300"
+                style={{ width: `${completedPct}%` }}
+              />
+              <div
+                className="h-full bg-[var(--green-ink)] transition-all duration-300"
+                style={{ width: `${plannedPct}%` }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--ink)]" />
+                  Đã học: {summary.completedTotalCredits} TC
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--green-ink)]" />
+                  Dự kiến: {summary.plannedUniqueCredits} TC
+                </span>
+              </div>
+              <span className="text-[10px] text-[var(--ink-muted)]">
+                {showGroups ? 'Thu gọn' : 'Chạm xem 7 nhóm'}
               </span>
             </div>
-            {summary.totalWarnings > 0 && (
-              <span className="inline-flex items-center gap-1 font-semibold text-[var(--amber-ink)]">
-                <AlertTriangle className="h-3 w-3" />
-                {summary.totalWarnings} lưu ý
-              </span>
-            )}
+          </button>
+
+          {/* Expandable 7 Requirement Groups */}
+          {showGroups && (
+            <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+              {summary.groups.map((g) => {
+                const total = g.completedCredits + g.plannedCredits;
+                return (
+                  <div
+                    key={g.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-elevated)] px-3 py-1.5 text-[11.5px]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        {g.satisfied ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--green-ink)]" />
+                        ) : (
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ink-faint)] ml-0.5 mr-1" />
+                        )}
+                        <span className="font-semibold text-[var(--ink)]">
+                          {g.label}
+                        </span>
+                      </div>
+                      {g.detail && (
+                        <div className="text-[10.5px] text-[var(--ink-secondary)] pl-5 mt-0.5">
+                          {g.detail}
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 font-bold tabular-nums ${
+                        g.satisfied
+                          ? 'text-[var(--green-ink)]'
+                          : 'text-[var(--ink-strong)]'
+                      }`}
+                    >
+                      {total}/{g.targetCredits} TC
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* TOOLBAR + INTERACTION HINT */}
+      <div className="px-4 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[13.5px] font-bold text-[var(--ink)]">
+            Lưới học kỳ ({plan.length})
           </div>
+          <p className="text-[11px] text-[var(--ink-secondary)] truncate">
+            {dragState
+              ? `Đang kéo "${formatCourseGridName(dragState.course.name)}" → ${hoveredTargetTitle}`
+              : 'Chạm xem & chuyển nhanh · Nhấn giữ kéo sang kỳ bên'}
+          </p>
         </div>
 
-        {/* Collapsible Requirement Groups Breakdown */}
-        {showGroups && (
-          <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
-            {summary.groups.map((g) => {
-              const total = g.completedCredits + g.plannedCredits;
-              return (
-                <div
-                  key={g.id}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-elevated)] px-3 py-2 text-[12px]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      {g.satisfied ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--green-ink)]" />
-                      ) : (
-                        <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ink-faint)] ml-0.5 mr-1" />
-                      )}
-                      <span className="font-semibold text-[var(--ink)]">
-                        {g.label}
-                      </span>
-                    </div>
-                    {g.detail && (
-                      <div className="text-[11px] text-[var(--ink-secondary)] pl-5 mt-0.5">
-                        {g.detail}
-                      </div>
-                    )}
-                  </div>
-                  <span
-                    className={`shrink-0 font-bold tabular-nums ${
-                      g.satisfied
-                        ? 'text-[var(--green-ink)]'
-                        : 'text-[var(--ink-strong)]'
-                    }`}
-                  >
-                    {total}/{g.targetCredits} TC
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* TOOLBAR */}
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[14.5px] font-bold text-[var(--ink)]">
-          Các học kỳ dự kiến ({plan.length})
-        </h2>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {plan.length > 0 && (
             <button
               type="button"
               onClick={() => setConfirmLoadSample(true)}
-              className="rounded-full bg-[var(--surface-pill)] px-2.5 py-1.5 text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink)]"
+              className="rounded-full bg-[var(--surface-pill)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)]"
             >
               Nạp mẫu
             </button>
@@ -334,7 +733,7 @@ export function StudyPlanView({
           <button
             type="button"
             onClick={() => setAddingTerm((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-bg)] px-3 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)] active:scale-[0.97]"
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-bg)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--accent-ink)] active:scale-[0.97]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Thêm kỳ</span>
@@ -342,9 +741,28 @@ export function StudyPlanView({
         </div>
       </div>
 
+      {/* Color Legend (subtle single line) */}
+      {plan.length > 0 && (
+        <div className="px-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--ink-muted)]">
+          {(['DC', 'CSN', 'CN', 'ELECTIVE'] as const).map((k) => (
+            <span key={k} className="inline-flex items-center gap-1">
+              <span
+                className="h-2 w-2 rounded-xs"
+                style={{ backgroundColor: GROUP_PALETTES[k].swatch }}
+              />
+              {GROUP_PALETTES[k].label}
+            </span>
+          ))}
+          <span className="inline-flex items-center gap-1 text-[var(--amber-ink)] font-medium">
+            <span className="h-2 w-2 rounded-xs border-[1.5px] border-[var(--amber-ink)]" />
+            Lưu ý
+          </span>
+        </div>
+      )}
+
       {/* Confirm overwrite with 11-term sample */}
       {confirmLoadSample && (
-        <div className="rounded-xl border border-[var(--border-input)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
+        <div className="mx-4 rounded-xl border border-[var(--border-input)] bg-[var(--surface-subtle)] p-3.5 space-y-2.5">
           <p className="text-[12.5px] text-[var(--ink)] leading-relaxed">
             Nạp lại <strong>lộ trình mẫu 11 học kỳ</strong> của CTU (tự động bỏ qua các
             môn bạn đã hoàn thành ở Bảng điểm)? Kế hoạch dự kiến hiện tại sẽ được thay
@@ -371,46 +789,73 @@ export function StudyPlanView({
 
       {/* Inline Add Term Form */}
       {addingTerm && (
-        <div className="rounded-xl border border-[var(--border-input)] bg-[var(--surface)] p-3 flex items-center gap-2">
-          <input
-            type="text"
-            value={newTermTitle}
-            onChange={(e) => setNewTermTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleAddTerm();
-            }}
-            placeholder={`Vd: HK1 · 2026–2027`}
-            className="flex-1 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
-          />
-          <button
-            type="button"
-            onClick={handleAddTerm}
-            className="rounded-xl bg-[var(--accent-bg)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shrink-0"
-          >
-            Tạo
-          </button>
-          <button
-            type="button"
-            onClick={() => setAddingTerm(false)}
-            aria-label="Hủy"
-            className="text-[var(--ink-muted)] p-1"
-          >
-            <X className="h-4 w-4" />
-          </button>
+        <div className="mx-4 rounded-xl border border-[var(--border-input)] bg-[var(--surface)] p-3 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newTermTitle}
+              onChange={(e) => setNewTermTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleAddTerm();
+              }}
+              placeholder="Vd: HK1 · 2026–2027"
+              className="flex-1 rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none focus:ring-1 focus:ring-[var(--ink)]"
+            />
+            <button
+              type="button"
+              onClick={handleAddTerm}
+              className="rounded-xl bg-[var(--accent-bg)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)] shrink-0"
+            >
+              Tạo
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddingTerm(false)}
+              aria-label="Hủy"
+              className="text-[var(--ink-muted)] p-1"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-[11px]">
+            <span className="text-[var(--ink-muted)]">Nhịp kỳ:</span>
+            {(
+              [
+                { val: undefined, label: 'Tự nhận' },
+                { val: 1 as const, label: 'HK1' },
+                { val: 2 as const, label: 'HK2' },
+                { val: 3 as const, label: 'HK3 (Hè)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={String(opt.val)}
+                type="button"
+                onClick={() => setNewTermCycle(opt.val)}
+                className={`rounded-full px-2.5 py-0.5 font-semibold transition-colors ${
+                  newTermCycle === opt.val
+                    ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                    : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
       {/* EMPTY STATE */}
       {plan.length === 0 && !addingTerm && (
-        <div className="rounded-2xl border border-dashed border-[var(--border-input)] px-5 py-7 text-center space-y-3">
+        <div className="mx-4 rounded-2xl border border-dashed border-[var(--border-input)] px-5 py-7 text-center space-y-3">
           <Layers className="mx-auto h-7 w-7 text-[var(--ink-muted)]" />
           <div>
             <p className="text-[14px] font-bold text-[var(--ink)]">
               Chưa có kế hoạch học tập
             </p>
             <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--ink-secondary)]">
-              Bạn có thể nạp nhanh lộ trình tham khảo 11 học kỳ (tự bỏ các môn đã học ở
-              Bảng điểm) rồi tự do dời môn, hoặc tự thêm từng học kỳ theo ý mình.
+              Nạp nhanh lộ trình tham khảo 11 học kỳ (tự bỏ các môn đã học ở Bảng điểm)
+              rồi tự do kéo-thả môn giữa các kỳ, hoặc tự thêm từ đầu.
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -434,342 +879,547 @@ export function StudyPlanView({
         </div>
       )}
 
-      {/* PLANNED SEMESTER CARDS */}
-      <div className="space-y-3">
-        {summary.semesters.map((semEval, idx) => {
-          const sem = semEval.semester;
-          const isCollapsed = !!collapsedIds[sem.id];
-          const isPickerOpen = pickerSemId === sem.id;
+      {/* HORIZONTAL KANBAN BOARD (2 full columns + peek of 3rd on mobile) */}
+      {plan.length > 0 && (
+        <div
+          ref={boardRef}
+          className={`flex items-start gap-2.5 overflow-x-auto px-4 pb-3 ${
+            dragState ? '' : 'snap-x snap-mandatory'
+          }`}
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          {summary.semesters.map((semEval, idx) => {
+            const sem = semEval.semester;
+            const cycleLabel = getCycleShortLabel(detectPlannedSemesterCycle(sem));
+            const isDropTarget =
+              dragState !== null &&
+              dragState.hoverSemId === sem.id &&
+              dragState.fromSemId !== sem.id;
 
-          return (
-            <div
-              key={sem.id}
-              className="rounded-2xl bg-[var(--surface-subtle)] p-3.5 space-y-2.5"
-            >
-              {/* Semester Header */}
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCollapsedIds((prev) => ({
-                      ...prev,
-                      [sem.id]: !prev[sem.id],
-                    }))
-                  }
-                  className="flex flex-1 items-center gap-2 text-left min-w-0"
-                >
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--surface-elevated)] text-[var(--ink-secondary)]">
-                    <ChevronDown
-                      className={`h-3.5 w-3.5 transition-transform duration-150 ${
-                        isCollapsed ? '-rotate-90' : ''
-                      }`}
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-[14px] font-bold text-[var(--ink)] truncate">
-                        {sem.title}
-                      </span>
-                      {semEval.warningCount > 0 && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--amber-bg)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--amber-ink)] tabular-nums">
-                          <AlertTriangle className="h-2.5 w-2.5" />
-                          {semEval.warningCount}
+            return (
+              <div
+                key={sem.id}
+                ref={(el) => {
+                  if (el) colRefs.current.set(sem.id, el);
+                  else colRefs.current.delete(sem.id);
+                }}
+                className={`w-[45.5%] min-w-[162px] max-w-[208px] shrink-0 snap-start rounded-2xl border p-2.5 flex flex-col gap-2 transition-all ${
+                  isDropTarget
+                    ? 'border-2 border-dashed border-[var(--green-ink)] bg-[var(--green-bg)]/40'
+                    : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)]'
+                }`}
+              >
+                {/* Column Header */}
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-1">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[12.5px] font-bold text-[var(--ink)] leading-tight truncate">
+                          {sem.title}
                         </span>
-                      )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1 flex-wrap text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
+                        <strong className="font-bold text-[var(--ink-strong)]">
+                          {semEval.totalCredits} TC
+                        </strong>
+                        <span>→ {semEval.creditsAfterTerm}</span>
+                        {cycleLabel && (
+                          <span className="rounded bg-[var(--surface-pill)] px-1 py-0.2 text-[9.5px] font-semibold text-[var(--ink-muted)]">
+                            {cycleLabel}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-[11.5px] text-[var(--ink-secondary)] tabular-nums">
-                      <strong className="font-semibold text-[var(--ink-strong)]">
-                        {semEval.totalCredits} TC
-                      </strong>{' '}
-                      · {sem.courses.length} môn · Tích lũy →{' '}
-                      <strong className="font-semibold text-[var(--ink-strong)]">
-                        {semEval.creditsAfterTerm} TC
-                      </strong>
-                    </div>
+
+                    {semEval.warningCount > 0 && (
+                      <span
+                        title={`${semEval.warningCount} lưu ý trong kỳ này`}
+                        className="inline-flex items-center gap-0.5 rounded-full bg-[var(--amber-bg)] px-1.5 py-0.5 text-[9.5px] font-bold text-[var(--amber-ink)] tabular-nums shrink-0"
+                      >
+                        <AlertTriangle className="h-2.5 w-2.5" />
+                        {semEval.warningCount}
+                      </span>
+                    )}
                   </div>
-                </button>
 
-                {/* Reorder & Delete Term */}
-                <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => handleMoveTermOrder(idx, -1)}
-                    aria-label="Đưa học kỳ lên"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink)] disabled:opacity-25"
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === summary.semesters.length - 1}
-                    onClick={() => handleMoveTermOrder(idx, 1)}
-                    aria-label="Đưa học kỳ xuống"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink)] disabled:opacity-25"
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </button>
+                  {/* Subtle column reorder & delete controls */}
+                  <div className="flex items-center justify-between pt-0.5 border-t border-[var(--border-subtle)]">
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveTermOrder(idx, -1)}
+                        aria-label="Đẩy kỳ sang trái"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink)] disabled:opacity-25"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === summary.semesters.length - 1}
+                        onClick={() => handleMoveTermOrder(idx, 1)}
+                        aria-label="Đẩy kỳ sang phải"
+                        className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--ink)] disabled:opacity-25"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteTerm(sem.id)}
+                      aria-label="Xóa học kỳ"
+                      className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--red-bg)] hover:text-[var(--red-strong)]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {!isCollapsed && (
-                <div className="space-y-2">
-                  {/* Planned Courses List */}
-                  {semEval.courses.length > 0 && (
-                    <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-xl bg-[var(--surface-elevated)]">
-                      {semEval.courses.map(({ course, alreadyCompleted, warnings }) => (
-                        <div key={course.id} className="px-3 py-2.5 space-y-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {course.code && (
-                                  <span className="rounded bg-[var(--surface-pill)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--ink-strong)] tabular-nums">
-                                    {course.code}
-                                  </span>
-                                )}
-                                <span className="text-[11px] font-semibold text-[var(--ink-secondary)] tabular-nums">
-                                  {course.credits} TC
-                                </span>
-                                {course.isConditional && (
-                                  <span className="text-[10.5px] font-semibold text-[var(--amber-ink)]">
-                                    (*)
-                                  </span>
-                                )}
-                                {alreadyCompleted && (
-                                  <span className="rounded bg-[var(--green-bg)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--green-ink)]">
-                                    Đã học
-                                  </span>
-                                )}
-                              </div>
-                              <div className="mt-0.5 text-[13px] font-semibold text-[var(--ink)] leading-snug">
-                                {course.name}
-                              </div>
-                            </div>
+                {/* Course Cards Stack */}
+                <div className="space-y-1.5 min-h-[44px]">
+                  {semEval.courses.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[var(--border-input)] py-3 text-center text-[10.5px] text-[var(--ink-muted)]">
+                      Kéo môn vào đây
+                    </div>
+                  ) : (
+                    semEval.courses.map((courseEval) => {
+                      const { course, alreadyCompleted, warnings } = courseEval;
+                      const paletteKey = getCoursePaletteKey(course.code);
+                      const palette = GROUP_PALETTES[paletteKey];
+                      const hasWarning = warnings.length > 0;
+                      const isDraggingThis = dragState?.course.id === course.id;
 
+                      return (
+                        <div
+                          key={course.id}
+                          onTouchStart={(e) => {
+                            const t = e.touches[0];
+                            if (!t) return;
+                            e.stopPropagation();
+                            startCardPress(
+                              t.clientX,
+                              t.clientY,
+                              sem.id,
+                              sem.title,
+                              courseEval
+                            );
+                          }}
+                          onMouseDown={(e) => {
+                            if (e.button !== 0) return;
+                            e.stopPropagation();
+                            startCardPress(
+                              e.clientX,
+                              e.clientY,
+                              sem.id,
+                              sem.title,
+                              courseEval
+                            );
+                          }}
+                          onContextMenu={(e) => e.preventDefault()}
+                          style={{
+                            backgroundColor: isDark
+                              ? palette.darkBg
+                              : palette.lightBg,
+                            color: isDark ? palette.darkText : palette.lightText,
+                            borderColor: hasWarning
+                              ? 'var(--amber-ink)'
+                              : isDark
+                                ? palette.darkBorder
+                                : palette.lightBorder,
+                          }}
+                          className={`touch-none relative rounded-xl px-2.5 py-2 cursor-grab select-none transition-opacity ${
+                            hasWarning ? 'border-2' : 'border'
+                          } ${isDraggingThis ? 'opacity-30' : 'active:brightness-95'}`}
+                        >
+                          <div className="flex items-center justify-between gap-1 text-[10px] font-bold tabular-nums opacity-85">
+                            <span className="truncate">
+                              {course.code || 'Ngoài ngành'}
+                              {course.isConditional ? ' (*)' : ''}
+                            </span>
                             <div className="flex items-center gap-1 shrink-0">
-                              {plan.length > 1 && (
-                                <select
-                                  aria-label="Chuyển sang học kỳ khác"
-                                  value={sem.id}
-                                  onChange={(e) =>
-                                    handleMoveCourseToTerm(
-                                      sem.id,
-                                      course.id,
-                                      e.target.value
-                                    )
-                                  }
-                                  className="max-w-[92px] truncate rounded-lg bg-[var(--surface-pill)] px-1.5 py-1 text-[11px] font-medium text-[var(--ink-secondary)] outline-none"
-                                >
-                                  {plan.map((targetSem) => (
-                                    <option key={targetSem.id} value={targetSem.id}>
-                                      {targetSem.id === sem.id
-                                        ? 'Chuyển...'
-                                        : `→ ${targetSem.title}`}
-                                    </option>
-                                  ))}
-                                </select>
+                              <span>{course.credits} TC</span>
+                              {hasWarning && (
+                                <AlertTriangle className="h-3 w-3 text-[var(--amber-ink)]" />
                               )}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveCourse(sem.id, course.id)}
-                                aria-label="Xóa môn khỏi kỳ"
-                                className="flex h-7 w-7 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--red-bg)] hover:text-[var(--red-strong)]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
                             </div>
                           </div>
 
-                          {/* Soft warnings citing sample plan */}
-                          {warnings.length > 0 && (
-                            <div className="space-y-1">
-                              {warnings.map((w, wIdx) => (
-                                <div
-                                  key={wIdx}
-                                  className="flex items-start gap-1.5 rounded-lg bg-[var(--amber-bg)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--amber-ink)] leading-snug"
-                                >
-                                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                                  <span>{w}</span>
-                                </div>
-                              ))}
+                          <div className="mt-0.5 text-[11.5px] font-semibold leading-[1.25] line-clamp-2 break-words">
+                            {formatCourseGridName(course.name)}
+                          </div>
+
+                          {alreadyCompleted && (
+                            <div className="mt-1 inline-block rounded bg-[var(--green-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--green-ink)]">
+                              Đã học
                             </div>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Inline Course Picker */}
-                  {isPickerOpen ? (
-                    <div className="rounded-xl border border-[var(--border-input)] bg-[var(--surface)] p-3 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[12.5px] font-bold text-[var(--ink)]">
-                          Thêm môn vào {sem.title}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPickerSemId(null)}
-                          aria-label="Đóng"
-                          className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {(
-                          [
-                            { id: 'required', label: 'Bắt buộc' },
-                            { id: 'elective', label: 'Tự chọn' },
-                            { id: 'all', label: 'Tất cả' },
-                            { id: 'custom', label: 'Ngoài ngành' },
-                          ] as const
-                        ).map((f) => (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setPickerFilter(f.id)}
-                            className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors ${
-                              pickerFilter === f.id
-                                ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
-                                : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      {pickerFilter === 'custom' ? (
-                        <div className="space-y-2">
-                          <input
-                            type="text"
-                            value={customName}
-                            onChange={(e) => setCustomName(e.target.value)}
-                            placeholder="Tên học phần ngoài ngành..."
-                            className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-                          />
-                          <div className="grid grid-cols-[1fr_76px] gap-2">
-                            <input
-                              type="text"
-                              value={customCode}
-                              onChange={(e) =>
-                                setCustomCode(e.target.value.toUpperCase())
-                              }
-                              placeholder="Mã HP (tùy chọn)"
-                              className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2 text-[13px] uppercase text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-                            />
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={customCredits}
-                              onChange={(e) =>
-                                setCustomCredits(e.target.value.replace(/[^\d]/g, ''))
-                              }
-                              placeholder="TC"
-                              className="w-full rounded-xl bg-[var(--surface-subtle)] px-2 py-2 text-center text-[13px] font-semibold text-[var(--ink)] tabular-nums outline-none"
-                            />
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--ink-secondary)]">
-                              <input
-                                type="checkbox"
-                                checked={customConditional}
-                                onChange={(e) =>
-                                  setCustomConditional(e.target.checked)
-                                }
-                                className="h-3.5 w-3.5 rounded accent-[var(--accent-bg)]"
-                              />
-                              <span>Học phần điều kiện (*)</span>
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => handleAddCustomCourse(sem.id)}
-                              className="rounded-xl bg-[var(--accent-bg)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--accent-ink)]"
-                            >
-                              Thêm
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="relative">
-                            <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
-                            <input
-                              type="text"
-                              value={pickerQuery}
-                              onChange={(e) => setPickerQuery(e.target.value)}
-                              placeholder="Tìm mã hoặc tên môn chưa xếp..."
-                              className="w-full rounded-xl bg-[var(--surface-subtle)] py-2 pl-8 pr-3 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
-                            />
-                          </div>
-
-                          <div className="max-h-52 overflow-y-auto divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-hairline)]">
-                            {pickerCourses.length === 0 ? (
-                              <div className="px-3 py-4 text-center text-[12px] text-[var(--ink-muted)]">
-                                Không còn môn phù hợp (các môn đã học hoặc đã xếp sẽ tự
-                                ẩn).
-                              </div>
-                            ) : (
-                              pickerCourses.map((c, cIdx) => (
-                                <button
-                                  key={`${c.code}-${cIdx}`}
-                                  type="button"
-                                  onClick={() => handleAddCurriculumCourse(sem.id, c)}
-                                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-pill)]"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="text-[11px] font-bold text-[var(--ink-strong)] tabular-nums">
-                                        {c.code}
-                                      </span>
-                                      <span className="text-[10.5px] text-[var(--ink-muted)]">
-                                        {c.isRequired ? 'Bắt buộc' : 'Tự chọn'}
-                                      </span>
-                                    </div>
-                                    <div className="truncate text-[12.5px] font-medium text-[var(--ink)]">
-                                      {c.name}
-                                    </div>
-                                  </div>
-                                  <span className="shrink-0 rounded-full bg-[var(--surface-pill)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink)] tabular-nums">
-                                    + {c.credits} TC
-                                  </span>
-                                </button>
-                              ))
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPickerSemId(sem.id);
-                          setPickerQuery('');
-                        }}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[var(--surface-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] border border-[var(--border-input)] active:scale-[0.98]"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <span>Thêm môn</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteTerm(sem.id)}
-                        className="text-[11.5px] font-medium text-[var(--ink-muted)] hover:text-[var(--red-strong)] px-2 py-1"
-                      >
-                        Xóa kỳ
-                      </button>
-                    </div>
+                      );
+                    })
                   )}
                 </div>
-              )}
+
+                {/* + Add Course Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    pickerOpenedAtRef.current = Date.now();
+                    setPickerSemId(sem.id);
+                    setPickerFilter('smart');
+                    setPickerQuery('');
+                  }}
+                  className="mt-auto inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--border-input)] bg-[var(--surface-elevated)]/70 py-1.5 text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink)] active:scale-[0.98]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Thêm môn</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Floating pill following finger during drag */}
+      {dragState && (() => {
+        const palette = GROUP_PALETTES[getCoursePaletteKey(dragState.course.code)];
+        return (
+          <div
+            className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-xl border-2 px-3 py-2 shadow-2xl max-w-[210px]"
+            style={{
+              left: `${dragState.pointerX}px`,
+              top: `${Math.max(52, dragState.pointerY - 18)}px`,
+              backgroundColor: isDark ? palette.darkBg : palette.lightBg,
+              color: isDark ? palette.darkText : palette.lightText,
+              borderColor: palette.swatch,
+            }}
+          >
+            <div className="text-[11.5px] font-bold leading-tight truncate">
+              {formatCourseGridName(dragState.course.name)}
             </div>
-          );
-        })}
-      </div>
+            <div className="mt-0.5 text-[10px] font-semibold opacity-90 truncate tabular-nums">
+              {dragState.course.code ? `${dragState.course.code} · ` : ''}
+              {dragState.course.credits} TC → {hoveredTargetTitle}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* QUICK-VIEW COURSE SHEET (full name, warnings, 1-row semester chips, delete) */}
+      {quickView && (() => {
+        const { course, alreadyCompleted, warnings } = quickView.courseEval;
+        const paletteKey = getCoursePaletteKey(course.code);
+        const palette = GROUP_PALETTES[paletteKey];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+            onClick={() => {
+              if (Date.now() - quickViewOpenedAtRef.current < 280) return;
+              setQuickView(null);
+            }}
+          >
+            <div
+              className="w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] p-5 space-y-4 shadow-2xl max-h-[85dvh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {course.code && (
+                      <span className="rounded-md bg-[var(--surface-pill)] px-2 py-0.5 text-[11px] font-bold text-[var(--ink-strong)] tabular-nums">
+                        {course.code}
+                      </span>
+                    )}
+                    <span
+                      className="rounded-md px-2 py-0.5 text-[10.5px] font-bold"
+                      style={{
+                        backgroundColor: isDark ? palette.darkBg : palette.lightBg,
+                        color: isDark ? palette.darkText : palette.lightText,
+                      }}
+                    >
+                      {palette.label}
+                    </span>
+                    <span className="text-[11.5px] font-semibold text-[var(--ink-secondary)] tabular-nums">
+                      {course.credits} TC
+                    </span>
+                    {course.isConditional && (
+                      <span className="text-[11px] font-semibold text-[var(--amber-ink)]">
+                        Điều kiện (*)
+                      </span>
+                    )}
+                    {alreadyCompleted && (
+                      <span className="rounded-md bg-[var(--green-bg)] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--green-ink)]">
+                        Đã học ở Bảng điểm
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-[16px] font-bold text-[var(--ink)] leading-snug">
+                    {course.name}
+                  </h3>
+                  <div className="text-[12px] text-[var(--ink-secondary)]">
+                    Đang xếp ở: <strong className="text-[var(--ink)]">{quickView.semTitle}</strong>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setQuickView(null)}
+                  aria-label="Đóng"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-pill)] text-[var(--ink-secondary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Soft Warnings */}
+              {warnings.length > 0 && (
+                <div className="space-y-1.5">
+                  {warnings.map((w, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2 rounded-xl bg-[var(--amber-bg)] px-3 py-2 text-[12px] font-medium text-[var(--amber-ink)] leading-snug"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 1-Row Semester Chips for 1-Tap Far Jump */}
+              {plan.length > 1 && (
+                <div className="space-y-2">
+                  <div className="text-[11.5px] font-semibold text-[var(--ink-secondary)]">
+                    Chuyển nhanh sang học kỳ khác (chạm 1 lần):
+                  </div>
+                  <div className="flex gap-1.5 overflow-x-auto pb-1">
+                    {plan.map((targetSem) => {
+                      const isCurrent = targetSem.id === quickView.semId;
+                      return (
+                        <button
+                          key={targetSem.id}
+                          type="button"
+                          disabled={isCurrent}
+                          onClick={() => {
+                            handleMoveCourseToTerm(
+                              quickView.semId,
+                              course.id,
+                              targetSem.id
+                            );
+                            setQuickView(null);
+                          }}
+                          className={`shrink-0 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition-all ${
+                            isCurrent
+                              ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                              : 'bg-[var(--surface-pill)] text-[var(--ink)] hover:bg-[var(--surface-subtle)] active:scale-[0.97]'
+                          }`}
+                        >
+                          {targetSem.title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Footer Actions */}
+              <div className="flex items-center justify-between pt-2 border-t border-[var(--border-hairline)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleRemoveCourse(quickView.semId, course.id);
+                    setQuickView(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--red-bg)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--red-strong)] active:scale-[0.98]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Xóa khỏi kế hoạch</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setQuickView(null)}
+                  className="rounded-xl bg-[var(--surface-pill)] px-4 py-2 text-[12.5px] font-semibold text-[var(--ink)]"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ADD COURSE BOTTOM SHEET */}
+      {pickerSem && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4"
+          onClick={() => {
+            if (Date.now() - pickerOpenedAtRef.current < 280) return;
+            setPickerSemId(null);
+          }}
+        >
+          <div
+            className="w-full max-w-[440px] rounded-t-3xl sm:rounded-3xl bg-[var(--surface)] p-5 space-y-3 shadow-2xl max-h-[82dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <h3 className="text-[15px] font-bold text-[var(--ink)]">
+                  Thêm môn vào {pickerSem.title}
+                </h3>
+                <p className="text-[11px] text-[var(--ink-secondary)]">
+                  Đã ẩn môn đã học ở Bảng điểm · Ưu tiên môn bắt buộc
+                  {pickerSemCycle
+                    ? ` & đúng nhịp ${getCycleShortLabel(pickerSemCycle)}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerSemId(null)}
+                aria-label="Đóng"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--surface-pill)] text-[var(--ink-secondary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {toast && (
+              <div className="shrink-0 rounded-xl bg-[var(--green-bg)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--green-ink)]">
+                {toast}
+              </div>
+            )}
+
+            {/* Filter Pills */}
+            <div className="flex flex-wrap gap-1.5 shrink-0">
+              {(
+                [
+                  { id: 'smart', label: 'Gợi ý ưu tiên' },
+                  { id: 'required', label: 'Bắt buộc' },
+                  { id: 'elective', label: 'Tự chọn' },
+                  { id: 'custom', label: 'Ngoài ngành' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPickerFilter(f.id)}
+                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition-colors ${
+                    pickerFilter === f.id
+                      ? 'bg-[var(--accent-bg)] text-[var(--accent-ink)]'
+                      : 'bg-[var(--surface-pill)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {pickerFilter === 'custom' ? (
+              <div className="space-y-2.5">
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="Tên học phần ngoài ngành..."
+                  className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2.5 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+                />
+                <div className="grid grid-cols-[1fr_76px] gap-2">
+                  <input
+                    type="text"
+                    value={customCode}
+                    onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
+                    placeholder="Mã HP (tùy chọn)"
+                    className="w-full rounded-xl bg-[var(--surface-subtle)] px-3 py-2.5 text-[13px] uppercase text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+                  />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={customCredits}
+                    onChange={(e) =>
+                      setCustomCredits(e.target.value.replace(/[^\d]/g, ''))
+                    }
+                    placeholder="TC"
+                    className="w-full rounded-xl bg-[var(--surface-subtle)] px-2 py-2.5 text-center text-[13px] font-semibold text-[var(--ink)] tabular-nums outline-none"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <label className="inline-flex items-center gap-1.5 text-[12px] text-[var(--ink-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={customConditional}
+                      onChange={(e) => setCustomConditional(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[var(--accent-bg)]"
+                    />
+                    <span>Học phần điều kiện (*)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleAddCustomCourse(pickerSem.id)}
+                    className="rounded-xl bg-[var(--accent-bg)] px-4 py-2 text-[12.5px] font-semibold text-[var(--accent-ink)]"
+                  >
+                    Thêm vào kỳ
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="relative shrink-0">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                  <input
+                    type="text"
+                    value={pickerQuery}
+                    onChange={(e) => setPickerQuery(e.target.value)}
+                    placeholder="Tìm mã hoặc tên môn chưa xếp..."
+                    className="w-full rounded-xl bg-[var(--surface-subtle)] py-2 pl-9 pr-3 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-muted)] outline-none"
+                  />
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-hairline)]">
+                  {pickerCourses.length === 0 ? (
+                    <div className="px-3 py-6 text-center text-[12px] text-[var(--ink-muted)]">
+                      Không còn môn phù hợp (các môn đã học ở Bảng điểm hoặc đã xếp
+                      sẽ tự ẩn).
+                    </div>
+                  ) : (
+                    pickerCourses.map(({ course: c, matchesCycle }, cIdx) => (
+                      <button
+                        key={`${c.code}-${cIdx}`}
+                        type="button"
+                        onClick={() => handleAddCurriculumCourse(pickerSem.id, c)}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-[var(--surface-subtle)] active:bg-[var(--surface-pill)]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-bold text-[var(--ink-strong)] tabular-nums">
+                              {c.code}
+                            </span>
+                            <span className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                              {c.isRequired ? 'Bắt buộc' : 'Tự chọn'}
+                            </span>
+                            {matchesCycle && pickerSemCycle && (
+                              <span className="rounded bg-[var(--green-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--green-ink)]">
+                                Đúng nhịp {getCycleShortLabel(pickerSemCycle)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-[12.5px] font-semibold text-[var(--ink)] leading-snug">
+                            {c.name}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[var(--surface-pill)] px-2.5 py-1 text-[11px] font-bold text-[var(--ink)] tabular-nums">
+                          + {c.credits} TC
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

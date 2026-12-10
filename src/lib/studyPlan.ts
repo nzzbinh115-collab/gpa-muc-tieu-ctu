@@ -19,7 +19,30 @@ export interface PlannedCourse {
 export interface PlannedSemester {
   id: string;
   title: string; // vd: "HK1 · Năm 2" hoặc "HK2 · 2026–2027"
+  termCycle?: 1 | 2 | 3; // 1 = HK1, 2 = HK2, 3 = HK3 (Hè)
   courses: PlannedCourse[];
+}
+
+export function getSuggestedTermCycle(suggestedTerm?: number): 1 | 2 | 3 | null {
+  if (!suggestedTerm || suggestedTerm < 1) return null;
+  if (suggestedTerm === 11) return 3;
+  const mod = suggestedTerm % 3;
+  if (mod === 1) return 1;
+  if (mod === 2) return 2;
+  return 3;
+}
+
+export function detectPlannedSemesterCycle(
+  sem: Pick<PlannedSemester, 'title' | 'termCycle'>
+): 1 | 2 | 3 | null {
+  if (sem.termCycle === 1 || sem.termCycle === 2 || sem.termCycle === 3) {
+    return sem.termCycle;
+  }
+  const t = sem.title.toLowerCase();
+  if (/hk\s*3|học kỳ\s*3|\bhè\b/.test(t)) return 3;
+  if (/hk\s*2|học kỳ\s*2/.test(t)) return 2;
+  if (/hk\s*1|học kỳ\s*1/.test(t)) return 1;
+  return null;
 }
 
 export interface PlannedCourseEvaluation {
@@ -172,6 +195,7 @@ export function evaluateStudyPlan(
     let semCredits = 0;
     let semWarnings = 0;
     const courseEvals: PlannedCourseEvaluation[] = [];
+    const plannedCycle = detectPlannedSemesterCycle(sem);
 
     for (const course of sem.courses) {
       const normCode = normalizeCourseCode(course.code);
@@ -217,6 +241,22 @@ export function evaluateStudyPlan(
           warnings.push(
             `Theo kế hoạch mẫu: cần ≥ ${meta.minCreditsRequired} TC trước kỳ này (hiện có ${creditsBeforeTerm} TC)`
           );
+        }
+
+        // 4. Cảnh báo mềm lệch nhịp mở lớp (HK1 / HK2 / Hè) cho CSN & CN (bỏ qua ĐC & nhóm Tốt nghiệp)
+        if (
+          (meta.group === 'CSN' || meta.group === 'CN') &&
+          meta.electiveGroup !== 'GRAD' &&
+          plannedCycle !== null
+        ) {
+          const suggestedCycle = getSuggestedTermCycle(meta.suggestedTerm);
+          if (suggestedCycle !== null && suggestedCycle !== plannedCycle) {
+            const cycleLabel =
+              suggestedCycle === 3 ? 'HK3 (Hè)' : `HK${suggestedCycle}`;
+            warnings.push(
+              `Theo kế hoạch mẫu: thường mở ở ${cycleLabel} — nhớ kiểm tra lịch mở lớp`
+            );
+          }
         }
       }
 
@@ -419,6 +459,7 @@ export function buildSample11TermPlan(
     result.push({
       id: `plan-sample-${t}-${Date.now()}`,
       title: SAMPLE_TERM_TITLES[t] ?? `Học kỳ ${t}`,
+      termCycle: getSuggestedTermCycle(t) ?? undefined,
       courses,
     });
   }

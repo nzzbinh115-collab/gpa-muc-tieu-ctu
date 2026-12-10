@@ -1,4 +1,5 @@
-- Thêm tính năng "Lộ trình học" (nằm cùng mục "Mục tiêu GPA" ngay trong tab Kế hoạch): tự do thêm/xóa/sắp xếp số học kỳ dự kiến hoặc nạp nhanh lộ trình mẫu 11 học kỳ CTU (tự động bỏ qua các môn đã học ở Bảng điểm).
-- Cảnh báo mềm ghi rõ nguồn kế hoạch mẫu cho học phần tiên quyết ("Theo kế hoạch mẫu: cần trước ..."), học phần thực hành song hành (được xếp cùng kỳ không báo, chỉ nhắc khi xếp trước lý thuyết) và mốc >= 105 TC cho Luận văn/Tiểu luận.
-- Theo dõi tiến độ đủ 141 TC theo từng nhóm chỉ tiêu, hỗ trợ 2 nhánh Tốt nghiệp thay thế nhau: TN423 Luận văn (10 TC) hoặc TN424 Tiểu luận (4 TC) + TN578 Thực tập cơ sở (6 TC).
-- Tự động sao lưu & khôi phục Lộ trình học chung trong file .json.
+- Thiết kế lại "Lộ trình học" sang dạng Lưới cột học kỳ vuốt ngang (thấy trọn 2 kỳ liền kề + hé mép cột thứ 3 trên điện thoại, tổng quan như TKB).
+- Nhấn giữ (~0,22 giây, có rung nhẹ) để kéo–thả môn giữa các kỳ kèm tự cuộn ngang khi kéo tới mép; chạm nhanh vào thẻ để mở Xem nhanh (tên đầy đủ, cảnh báo, xóa môn và 1 hàng chip học kỳ để nhảy ngay tới kỳ xa chỉ bằng 1 chạm).
+- Bổ sung cảnh báo mềm lệch nhịp mở lớp (HK1 / HK2 / Hè) cho môn Cơ sở ngành & Chuyên ngành, đồng thời nút "+ Thêm môn" tự ẩn môn đã học ở Bảng điểm và ưu tiên môn bắt buộc + đúng nhịp kỳ lên đầu.
+- Phân màu theo nhóm kiến thức (Đại cương, Cơ sở ngành, Chuyên ngành, Tự chọn/Tốt nghiệp) tách biệt hẳn với viền vàng/hổ phách dành riêng cho thẻ có lưu ý; thanh tiến độ thu gọn ghim đầu trang.
+- Áp dụng quy ước viết tắt hiển thị gọn (chỉ trên thẻ lưới Lộ trình học và lưới TKB; giữ nguyên tên đầy đủ khi tìm kiếm, lưu dữ liệu và trong thẻ Xem nhanh).

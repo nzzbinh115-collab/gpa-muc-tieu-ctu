@@ -371,6 +371,7 @@ export default function App() {
                   plan={studyPlan}
                   setPlan={setStudyPlan}
                   transcriptSemesters={semesters}
+                  isDark={isDark}
                 />
               )}
             </div>

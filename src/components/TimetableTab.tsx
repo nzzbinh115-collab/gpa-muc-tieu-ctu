@@ -13,6 +13,7 @@ import {
   type TimetableSession,
 } from '../lib/timetable';
 import { normalizeVietnamese } from '../data/vlktCurriculum';
+import { formatCourseGridName } from '../lib/courseDisplay';
 import { TimetableEditSheet } from './TimetableEditSheet';
 import { TimetableDetailSheet } from './TimetableDetailSheet';
 import { ExamScheduleSection } from './ExamScheduleSection';
@@ -433,7 +434,7 @@ export function TimetableTab({
           </div>
           <p className="text-[11.5px] text-[var(--ink-secondary)] truncate">
             {dragState
-              ? `Đang kéo "${dragState.session.shortName || dragState.session.name}" (${dragState.session.periodCount} tiết) → ${DAY_LABELS[dragState.hoverDay].short} Tiết ${dragState.hoverStartPeriod}`
+              ? `Đang kéo "${dragState.session.shortName?.trim() || formatCourseGridName(dragState.session.name)}" (${dragState.session.periodCount} tiết) → ${DAY_LABELS[dragState.hoverDay].short} Tiết ${dragState.hoverStartPeriod}`
               : 'Chạm để xem nhanh · Nhấn giữ để kéo đổi tiết'}
           </p>
         </div>
@@ -811,7 +812,7 @@ export function TimetableTab({
                               : 'text-[11px]'
                       }`}
                     >
-                      {session.shortName?.trim() || session.name}
+                      {session.shortName?.trim() || formatCourseGridName(session.name)}
                     </div>
                   </div>
 
@@ -854,7 +855,7 @@ export function TimetableTab({
             }}
           >
             <div className="text-[12px] font-bold leading-tight max-w-[180px] truncate">
-              {dragState.session.shortName?.trim() || dragState.session.name}
+              {dragState.session.shortName?.trim() || formatCourseGridName(dragState.session.name)}
             </div>
             <div className="mt-0.5 text-[10.5px] font-semibold opacity-90 tabular-nums">
               {DAY_LABELS[dragState.hoverDay].short} · Tiết {dragState.hoverStartPeriod}
