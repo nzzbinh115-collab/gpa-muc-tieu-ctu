@@ -3,6 +3,7 @@ import { HelpCircle, Moon, Sun } from 'lucide-react';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useTheme } from './hooks/useTheme';
 import { GpaPlanTab } from './components/GpaPlanTab';
+import { StudyPlanView } from './components/StudyPlanView';
 import { TranscriptTab } from './components/TranscriptTab';
 import { TimetableTab } from './components/TimetableTab';
 import { ComponentGradeTab } from './components/ComponentGradeTab';
@@ -15,6 +16,7 @@ import {
   type SemesterRecord,
 } from './lib/ctuGpa';
 import type { ExamRecord, TimetableSession } from './lib/timetable';
+import type { PlannedSemester } from './lib/studyPlan';
 import type { AppBackupData } from './lib/backup';
 import {
   APP_VERSION,
@@ -33,6 +35,7 @@ import {
 import { VLKT_PROGRAM_GPA_CREDITS } from './data/vlktCurriculum';
 
 type ActiveTab = 'plan' | 'transcript' | 'timetable' | 'component';
+type PlanSubTab = 'gpa' | 'roadmap';
 
 const DEFAULT_COMPONENTS: GradeComponentItem[] = [
   { id: 'c1', name: 'Chuyên cần', weight: 10, score: '9' },
@@ -42,6 +45,7 @@ const DEFAULT_COMPONENTS: GradeComponentItem[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('plan');
+  const [planSubTab, setPlanSubTab] = useState<PlanSubTab>('gpa');
   const [helpOpen, setHelpOpen] = useState(false);
 
   const { themeMode, setThemeMode, isDark, toggleLightDark } = useTheme();
@@ -73,6 +77,10 @@ export default function App() {
   const [semesterStartDate, setSemesterStartDate] = useLocalStorage<string>(
     'ctu_gpa_semester_start',
     ''
+  );
+  const [studyPlan, setStudyPlan] = useLocalStorage<PlannedSemester[]>(
+    'ctu_gpa_study_plan',
+    []
   );
   const [components, setComponents] = useLocalStorage<GradeComponentItem[]>(
     'ctu_gpa_components',
@@ -202,6 +210,9 @@ export default function App() {
     if (Array.isArray(data.exams)) {
       setExams(data.exams);
     }
+    if (Array.isArray(data.studyPlan)) {
+      setStudyPlan(data.studyPlan);
+    }
   };
 
   const backupData: AppBackupData = {
@@ -216,6 +227,7 @@ export default function App() {
     timetable,
     semesterStartDate,
     exams,
+    studyPlan,
   };
 
   return (
@@ -309,21 +321,59 @@ export default function App() {
         {/* Tab Content */}
         <main className="flex-1">
           {activeTab === 'plan' && (
-            <GpaPlanTab
-              currentGpaStr={currentGpaStr}
-              setCurrentGpaStr={setCurrentGpaStr}
-              earnedCreditsStr={earnedCreditsStr}
-              setEarnedCreditsStr={setEarnedCreditsStr}
-              totalCreditsStr={totalCreditsStr}
-              setTotalCreditsStr={setTotalCreditsStr}
-              targetGpaStr={targetGpaStr}
-              setTargetGpaStr={setTargetGpaStr}
-              creditsPerCourse={creditsPerCourse}
-              retakes={retakes}
-              setRetakes={setRetakes}
-              transcriptGpa={transcriptSummary.overallGpa}
-              transcriptGpaCredits={transcriptSummary.overallGpaCredits}
-            />
+            <div>
+              {/* Sub-tab switcher: Mục tiêu GPA | Lộ trình học */}
+              <div className="px-5 pt-4 pb-1">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--surface-pill)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setPlanSubTab('gpa')}
+                    className={`rounded-lg py-1.5 text-[12.5px] font-semibold transition-all ${
+                      planSubTab === 'gpa'
+                        ? 'bg-[var(--surface-elevated)] text-[var(--ink)] shadow-xs'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    Mục tiêu GPA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlanSubTab('roadmap')}
+                    className={`rounded-lg py-1.5 text-[12.5px] font-semibold transition-all ${
+                      planSubTab === 'roadmap'
+                        ? 'bg-[var(--surface-elevated)] text-[var(--ink)] shadow-xs'
+                        : 'text-[var(--ink-secondary)]'
+                    }`}
+                  >
+                    Lộ trình học
+                  </button>
+                </div>
+              </div>
+
+              {planSubTab === 'gpa' ? (
+                <GpaPlanTab
+                  currentGpaStr={currentGpaStr}
+                  setCurrentGpaStr={setCurrentGpaStr}
+                  earnedCreditsStr={earnedCreditsStr}
+                  setEarnedCreditsStr={setEarnedCreditsStr}
+                  totalCreditsStr={totalCreditsStr}
+                  setTotalCreditsStr={setTotalCreditsStr}
+                  targetGpaStr={targetGpaStr}
+                  setTargetGpaStr={setTargetGpaStr}
+                  creditsPerCourse={creditsPerCourse}
+                  retakes={retakes}
+                  setRetakes={setRetakes}
+                  transcriptGpa={transcriptSummary.overallGpa}
+                  transcriptGpaCredits={transcriptSummary.overallGpaCredits}
+                />
+              ) : (
+                <StudyPlanView
+                  plan={studyPlan}
+                  setPlan={setStudyPlan}
+                  transcriptSemesters={semesters}
+                />
+              )}
+            </div>
           )}
           {activeTab === 'transcript' && (
             <TranscriptTab

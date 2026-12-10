@@ -1,1 +1,4 @@
-- Bỏ tô đỏ và nhãn "THI" trên đầu cột ngày ở lưới Thời khóa biểu để tránh nhầm cả ngày đều thi; giữ nguyên viền đỏ nổi bật quanh đúng khối môn thi và banner "LỊCH THI TRONG TUẦN NÀY".
+- Thêm tính năng "Lộ trình học" (nằm cùng mục "Mục tiêu GPA" ngay trong tab Kế hoạch): tự do thêm/xóa/sắp xếp số học kỳ dự kiến hoặc nạp nhanh lộ trình mẫu 11 học kỳ CTU (tự động bỏ qua các môn đã học ở Bảng điểm).
+- Cảnh báo mềm ghi rõ nguồn kế hoạch mẫu cho học phần tiên quyết ("Theo kế hoạch mẫu: cần trước ..."), học phần thực hành song hành (được xếp cùng kỳ không báo, chỉ nhắc khi xếp trước lý thuyết) và mốc >= 105 TC cho Luận văn/Tiểu luận.
+- Theo dõi tiến độ đủ 141 TC theo từng nhóm chỉ tiêu, hỗ trợ 2 nhánh Tốt nghiệp thay thế nhau: TN423 Luận văn (10 TC) hoặc TN424 Tiểu luận (4 TC) + TN578 Thực tập cơ sở (6 TC).
+- Tự động sao lưu & khôi phục Lộ trình học chung trong file .json.
