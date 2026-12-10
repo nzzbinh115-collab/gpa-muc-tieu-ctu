@@ -937,6 +937,9 @@ export function StudyPlanView({
         >
           {summary.semesters.map((semEval) => {
             const sem = semEval.semester;
+            const isAllCompleted =
+              semEval.courses.length > 0 &&
+              semEval.courses.every((c) => c.alreadyCompleted);
             const isDropTarget =
               dragState !== null &&
               dragState.hoverSemId === sem.id &&
@@ -966,6 +969,11 @@ export function StudyPlanView({
                       {sem.title}
                     </span>
                     <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                      {isAllCompleted && (
+                        <span className="rounded-full bg-[var(--green-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--green-ink)]">
+                          Đã xong
+                        </span>
+                      )}
                       {semEval.warningCount > 0 && (
                         <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--amber-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--amber-ink)] tabular-nums">
                           <AlertTriangle className="h-2.5 w-2.5" />
@@ -1039,7 +1047,13 @@ export function StudyPlanView({
                           }}
                           className={`touch-none relative rounded-xl px-2.5 py-2 cursor-grab select-none transition-opacity ${
                             hasWarning ? 'border-[1.5px]' : 'border'
-                          } ${isDraggingThis ? 'opacity-30' : 'active:brightness-95'}`}
+                          } ${
+                            isDraggingThis
+                              ? 'opacity-30'
+                              : isAllCompleted
+                                ? 'opacity-55 active:opacity-80'
+                                : 'active:brightness-95'
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-1 text-[10px] font-bold tabular-nums opacity-85">
                             <span className="truncate">
@@ -1058,7 +1072,7 @@ export function StudyPlanView({
                             {formatCourseGridName(course.name)}
                           </div>
 
-                          {alreadyCompleted && (
+                          {alreadyCompleted && !isAllCompleted && (
                             <div className="mt-1 inline-block rounded bg-[var(--green-bg)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--green-ink)]">
                               Đã học
                             </div>

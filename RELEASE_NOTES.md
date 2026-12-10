@@ -1,3 +1,2 @@
-- Tự động sắp xếp các cột học kỳ trong Lộ trình học theo đúng dòng thời gian (Học kỳ 1–3 + Năm học): thêm hoặc sửa kỳ nào tự nhảy về đúng vị trí, bỏ hẳn các nút < > thừa trên đầu cột.
-- Chạm vào tiêu đề cột học kỳ để mở thẻ Sửa học kỳ (đổi Học kỳ, Năm học, ghi chú ngắn hoặc Xóa kỳ).
-- Bỏ cảnh báo lệch nhịp học kỳ (HK1/HK2/Hè) để giao diện gọn mắt hơn; bổ sung nút "Bỏ qua lưu ý" (có thể bật lại) ngay trong thẻ Xem nhanh cho các cảnh báo tiên quyết/song hành và làm dịu viền cảnh báo.
+- Tối ưu hiển thị Lộ trình học: các học kỳ đã hoàn thành toàn bộ môn trong Bảng điểm giờ hiện một nhãn "Đã xong" duy nhất trên tiêu đề cột và làm mờ nhẹ các thẻ môn (bỏ nhãn "Đã học" lặp lại trên từng thẻ).
+- Chỉ giữ nhãn "Đã học" trên từng thẻ ở các học kỳ đang học dở (có cả môn đã học lẫn môn chưa học) để dễ phân biệt nhanh.
