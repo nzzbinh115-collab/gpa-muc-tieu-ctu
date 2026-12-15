@@ -8,6 +8,7 @@ import type {
 } from './ctuGpa';
 import type { ExamRecord, TimetableSession } from './timetable';
 import type { PlannedSemester } from './studyPlan';
+import type { SelfStudyTopic } from './selfStudy';
 
 export interface AppBackupData {
   currentGpaStr: string;
@@ -22,6 +23,7 @@ export interface AppBackupData {
   semesterStartDate?: string;
   exams?: ExamRecord[];
   studyPlan?: PlannedSemester[];
+  selfStudy?: SelfStudyTopic[];
 }
 
 export interface AppBackupPayload {
@@ -102,6 +104,7 @@ export function parseBackupJson(
         typeof d.semesterStartDate === 'string' ? d.semesterStartDate : '',
       exams: Array.isArray(d.exams) ? d.exams : [],
       studyPlan: Array.isArray(d.studyPlan) ? d.studyPlan : [],
+      selfStudy: Array.isArray(d.selfStudy) ? d.selfStudy : undefined,
     },
     exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : '',
   };

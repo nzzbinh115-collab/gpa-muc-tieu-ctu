@@ -1,2 +1,4 @@
-- Tối ưu hiển thị Lộ trình học: các học kỳ đã hoàn thành toàn bộ môn trong Bảng điểm giờ hiện một nhãn "Đã xong" duy nhất trên tiêu đề cột và làm mờ nhẹ các thẻ môn (bỏ nhãn "Đã học" lặp lại trên từng thẻ).
-- Chỉ giữ nhãn "Đã học" trên từng thẻ ở các học kỳ đang học dở (có cả môn đã học lẫn môn chưa học) để dễ phân biệt nhanh.
+- Thêm "Góc tự học" (mở từ nút icon cuốn sách trên thanh tiêu đề, độc lập hoàn toàn với 4 tab học vụ CTU).
+- Nạp sẵn 5 chủ đề Vật lý (Cơ học lượng tử, Toán cho vật lý, Classical Dynamics, Điện động lực học, Vật lý thống kê) với 62 bộ Problem Sets (MIT OCW) và Example Sheets (Cambridge DAMTP), phân tách rõ nguồn có đáp án & đề mở.
+- Mở tài liệu không sinh tab rác trong Chrome: file PDF (Cambridge & tự bắt link PDF trực tiếp từ MIT OCW) được tải 1 lần lưu offline trên máy rồi mở thẳng bằng trình đọc PDF hệ thống; hỗ trợ chọn thêm file PDF có sẵn trên điện thoại; trang web mở bằng Custom Tab.
+- Theo dõi tiến độ từng bài (Chưa làm / Đang làm / Xong), ghi chú ngắn, tự do thêm/sửa/xóa chủ đề và tự động sao lưu chung trong file .json.

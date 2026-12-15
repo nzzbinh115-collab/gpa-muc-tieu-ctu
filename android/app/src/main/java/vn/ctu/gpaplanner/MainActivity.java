@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppUpdaterPlugin.class);
         registerPlugin(TimetableWidgetPlugin.class);
+        registerPlugin(StudyDocPlugin.class);
         handleWidgetIntent(getIntent());
         super.onCreate(savedInstanceState);
     }

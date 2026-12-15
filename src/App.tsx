@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
-import { HelpCircle, Moon, Sun } from 'lucide-react';
+import { BookOpen, HelpCircle, Moon, Sun } from 'lucide-react';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useTheme } from './hooks/useTheme';
 import { GpaPlanTab } from './components/GpaPlanTab';
@@ -9,6 +9,7 @@ import { TimetableTab } from './components/TimetableTab';
 import { ComponentGradeTab } from './components/ComponentGradeTab';
 import { HelpSheet } from './components/HelpSheet';
 import { UpdateModal } from './components/UpdateModal';
+import { SelfStudyModal } from './components/SelfStudyModal';
 import {
   calculateTranscriptSummary,
   type GradeComponentItem,
@@ -17,6 +18,10 @@ import {
 } from './lib/ctuGpa';
 import type { ExamRecord, TimetableSession } from './lib/timetable';
 import type { PlannedSemester } from './lib/studyPlan';
+import {
+  DEFAULT_SELF_STUDY_TOPICS,
+  type SelfStudyTopic,
+} from './lib/selfStudy';
 import type { AppBackupData } from './lib/backup';
 import {
   APP_VERSION,
@@ -47,6 +52,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('plan');
   const [planSubTab, setPlanSubTab] = useState<PlanSubTab>('gpa');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [selfStudyOpen, setSelfStudyOpen] = useState(false);
 
   const { themeMode, setThemeMode, isDark, toggleLightDark } = useTheme();
 
@@ -81,6 +87,10 @@ export default function App() {
   const [studyPlan, setStudyPlan] = useLocalStorage<PlannedSemester[]>(
     'ctu_gpa_study_plan',
     []
+  );
+  const [selfStudy, setSelfStudy] = useLocalStorage<SelfStudyTopic[]>(
+    'ctu_gpa_self_study',
+    DEFAULT_SELF_STUDY_TOPICS
   );
   const [components, setComponents] = useLocalStorage<GradeComponentItem[]>(
     'ctu_gpa_components',
@@ -213,6 +223,9 @@ export default function App() {
     if (Array.isArray(data.studyPlan)) {
       setStudyPlan(data.studyPlan);
     }
+    if (Array.isArray(data.selfStudy)) {
+      setSelfStudy(data.selfStudy);
+    }
   };
 
   const backupData: AppBackupData = {
@@ -228,6 +241,7 @@ export default function App() {
     semesterStartDate,
     exams,
     studyPlan,
+    selfStudy,
   };
 
   return (
@@ -236,7 +250,7 @@ export default function App() {
         {/* Top Navigation Bar */}
         <header className="sticky top-0 z-30 bg-[var(--surface)] transition-colors duration-200">
           <div className="flex h-13 items-center justify-between px-4">
-            <div className="w-16 flex items-center">
+            <div className="w-24 flex items-center">
               <span className="rounded-md bg-[var(--surface-pill)] px-1.5 py-0.5 text-[11px] font-bold tracking-[0.02em] text-[var(--ink-strong)]">
                 CTU
               </span>
@@ -246,7 +260,17 @@ export default function App() {
               GPA mục tiêu
             </h1>
 
-            <div className="w-16 flex items-center justify-end gap-1">
+            <div className="w-24 flex items-center justify-end gap-0.5">
+              <button
+                type="button"
+                onClick={() => setSelfStudyOpen(true)}
+                aria-label="Mở Góc tự học"
+                title="Góc tự học"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--surface-pill)] active:scale-95 transition-all"
+              >
+                <BookOpen className="h-[18.5px] w-[18.5px] stroke-[1.8]" />
+              </button>
+
               {/* Icon reflects CURRENT active theme: Sun in Light mode, Moon in Dark mode */}
               <button
                 type="button"
@@ -414,6 +438,14 @@ export default function App() {
           onCheckUpdate={() => runUpdateCheck(true)}
           availableUpdate={availableUpdate}
           onOpenUpdateModal={() => setUpdateModalOpen(true)}
+        />
+
+        {/* Standalone Self-Study Corner */}
+        <SelfStudyModal
+          open={selfStudyOpen}
+          onClose={() => setSelfStudyOpen(false)}
+          topics={selfStudy}
+          setTopics={setSelfStudy}
         />
 
         {/* Auto Update & Changelog Dialog */}
